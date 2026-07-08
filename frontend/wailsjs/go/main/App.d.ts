@@ -12,6 +12,10 @@ export function IsLicensed():Promise<boolean>;
 
 export function ProcessDroppedFiles(arg1:Array<string>):Promise<Array<main.InvoiceEntry>>;
 
-export function ProcessFolder():Promise<Array<main.InvoiceEntry>>;
+export function ProcessFolder(arg1:string):Promise<Array<main.InvoiceEntry>>;
+
+export function SelectFiles():Promise<Array<string>>;
+
+export function SelectFolder():Promise<string>;
 
 export function VerifyLicense(arg1:string):Promise<boolean>;

@@ -240,14 +240,39 @@ func (a *App) GetRawInvoiceContent(filePath string) (string, error) {
 
 // --- ÖFFENTLICHE METHODEN (Frontend-Bindings) ---
 
-func (a *App) ProcessFolder() []InvoiceEntry {
+// SelectFiles öffnet einen nativen Mehrfachauswahl-Dialog für XML- und PDF-Dateien.
+func (a *App) SelectFiles() []string {
 	if !a.licensed {
 		return nil
+	}
+	files, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "XRechnung-Dateien auswählen (*.xml, *.pdf)",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Rechnungsdateien (*.xml;*.pdf)", Pattern: "*.xml;*.pdf"},
+		},
+	})
+	if err != nil || len(files) == 0 {
+		return []string{}
+	}
+	return files
+}
+
+// SelectFolder öffnet einen nativen Ordnerauswahl-Dialog.
+func (a *App) SelectFolder() string {
+	if !a.licensed {
+		return ""
 	}
 	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
 		Title: "Verzeichnis mit XRechnung-Dateien auswählen",
 	})
 	if err != nil || folder == "" {
+		return ""
+	}
+	return folder
+}
+
+func (a *App) ProcessFolder(folder string) []InvoiceEntry {
+	if !a.licensed {
 		return nil
 	}
 

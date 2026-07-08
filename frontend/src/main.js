@@ -37,7 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- DOM Referenzen ---
-    const uploadBtn = document.getElementById('upload-btn');
+    const btnSelectFiles = document.getElementById('btn-select-files');
+    const btnSelectFolder = document.getElementById('btn-select-folder');
     const dropZone = document.getElementById('drop-zone');
     const dataSection = document.getElementById('data-section');
     const dataCount = document.getElementById('data-count');
@@ -274,12 +275,25 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Import Actions ---
-    uploadBtn.addEventListener('click', async () => {
+    btnSelectFiles.addEventListener('click', async () => {
         try {
-            const entries = await window.go.main.App.ProcessFolder();
+            const paths = await window.go.main.App.SelectFiles();
+            if (!paths || paths.length === 0) return;
+            const entries = await window.go.main.App.ProcessDroppedFiles(paths);
             loadInvoices(entries);
         } catch (err) {
-            console.error("Fehler bei ProcessFolder:", err);
+            console.error("Fehler bei Dateiauswahl:", err);
+        }
+    });
+
+    btnSelectFolder.addEventListener('click', async () => {
+        try {
+            const folder = await window.go.main.App.SelectFolder();
+            if (!folder) return;
+            const entries = await window.go.main.App.ProcessFolder(folder);
+            loadInvoices(entries);
+        } catch (err) {
+            console.error("Fehler bei Ordnerauswahl:", err);
         }
     });
 

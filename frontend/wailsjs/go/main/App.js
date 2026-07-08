@@ -22,8 +22,16 @@ export function ProcessDroppedFiles(arg1) {
   return window['go']['main']['App']['ProcessDroppedFiles'](arg1);
 }
 
-export function ProcessFolder() {
-  return window['go']['main']['App']['ProcessFolder']();
+export function ProcessFolder(arg1) {
+  return window['go']['main']['App']['ProcessFolder'](arg1);
+}
+
+export function SelectFiles() {
+  return window['go']['main']['App']['SelectFiles']();
+}
+
+export function SelectFolder() {
+  return window['go']['main']['App']['SelectFolder']();
 }
 
 export function VerifyLicense(arg1) {

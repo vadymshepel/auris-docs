@@ -143,7 +143,26 @@ body {
 
 .drop-icon { font-size: 2rem; margin-bottom: 10px; opacity: 0.7; }
 .drop-zone h3 { margin: 0 0 6px 0; font-size: 1rem; font-weight: 600; }
-.drop-zone p { color: var(--text-secondary); margin: 0; font-size: 12px; }
+.drop-zone p { color: var(--text-secondary); margin: 0 0 20px 0; font-size: 12px; }
+
+.drop-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn-primary {
+    background: var(--accent);
+    color: #fff; border: none; padding: 10px 24px;
+    font-size: 13px; font-weight: 600; border-radius: var(--radius);
+    cursor: pointer; transition: background 0.12s, box-shadow 0.12s;
+    letter-spacing: 0.2px;
+}
+.btn-primary:hover {
+    background: var(--accent-hover);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.3);
+}
 
 .divider {
     display: flex; align-items: center; text-align: center; margin: 18px 0;
