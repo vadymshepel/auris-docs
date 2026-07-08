@@ -52,9 +52,26 @@
                 </div>
 
                 <div id="data-section" class="data-section hidden">
+                    <div class="kpi-ribbon">
+                        <div class="kpi-card">
+                            <div class="kpi-label">Anzahl Belege</div>
+                            <div class="kpi-value" id="kpi-count">0</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Gesamtsumme (Brutto)</div>
+                            <div class="kpi-value" id="kpi-total">0,00 €</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">MwSt. Summe</div>
+                            <div class="kpi-value" id="kpi-tax">0,00 €</div>
+                        </div>
+                    </div>
                     <div class="data-toolbar">
                         <span id="data-count" class="data-count">0 Einträge geladen</span>
-                        <button id="export-btn" class="cta-button">Exportieren</button>
+                        <div class="data-toolbar-actions">
+                            <button id="reset-btn" class="btn-secondary">Neue Verarbeitung</button>
+                            <button id="export-btn" class="cta-button">Exportieren</button>
+                        </div>
                     </div>
                     <div class="table-wrapper">
                         <table id="invoice-table" class="invoice-table">

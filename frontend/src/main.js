@@ -1,16 +1,6 @@
-// --- Global Drag & Drop Prevention ---
-// Blockiert das Standardverhalten des Browsers bei Datei-Drops,
-// damit Dateien ausschließlich an Go/Wails weitergeleitet werden.
-['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-    window.addEventListener(eventName, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-    });
-    document.addEventListener(eventName, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-    });
-});
+// === Globale Blockierung: Browser darf NIE Dateien öffnen ===
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
 
 document.addEventListener('DOMContentLoaded', () => {
     // --- License DRM ---
@@ -55,6 +45,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const tableEmpty = document.getElementById('table-empty');
     const exportBtn = document.getElementById('export-btn');
 
+    // KPI Widgets
+    const kpiCount = document.getElementById('kpi-count');
+    const kpiTotal = document.getElementById('kpi-total');
+    const kpiTax = document.getElementById('kpi-tax');
+
     // Modal
     const editorModal = document.getElementById('editor-modal');
     const modalCloseBtn = document.getElementById('modal-close-btn');
@@ -92,16 +87,48 @@ document.addEventListener('DOMContentLoaded', () => {
         item.addEventListener('click', () => switchTab(index));
     });
 
+    // --- KPI Berechnung ---
+    function updateKPIs() {
+        kpiCount.textContent = invoices.length;
+
+        let totalSum = 0;
+        let taxSum = 0;
+
+        invoices.forEach(inv => {
+            const t = parseFloat(inv.total);
+            const tx = parseFloat(inv.tax);
+            if (!isNaN(t)) totalSum += t;
+            if (!isNaN(tx)) taxSum += tx;
+        });
+
+        kpiTotal.textContent = totalSum.toLocaleString('de-DE', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        }) + ' \u20AC';
+
+        kpiTax.textContent = taxSum.toLocaleString('de-DE', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        }) + ' \u20AC';
+    }
+
+    function statusBadge(inv) {
+        if (inv.warn) {
+            return '<span class="badge badge-warn">WARN</span>';
+        }
+        return '<span class="badge badge-ok">Gepr\u00FCft</span>';
+    }
+
     // --- Table Rendering ---
     function renderTable() {
         tbody.innerHTML = '';
         if (invoices.length === 0) {
             tableEmpty.classList.remove('hidden');
-            dataCount.textContent = '0 Einträge geladen';
+            dataCount.textContent = '0 Eintr\u00E4ge geladen';
             return;
         }
         tableEmpty.classList.add('hidden');
-        dataCount.textContent = invoices.length + ' Einträge geladen';
+        dataCount.textContent = invoices.length + ' Eintr\u00E4ge geladen';
 
         invoices.forEach((inv, idx) => {
             const tr = document.createElement('tr');
@@ -112,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td>${escapeText(inv.seller)}</td>
                 <td>${escapeText(inv.total)}</td>
                 <td>${escapeText(inv.tax)}</td>
-                <td class="${inv.warn ? 'cell-warn' : ''}">${escapeText(inv.status)}</td>
+                <td>${statusBadge(inv)}</td>
             `;
 
             tr.addEventListener('click', () => openEditor(idx));
@@ -135,6 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         dropZone.classList.add('hidden');
         dataSection.classList.remove('hidden');
+        updateKPIs();
         renderTable();
     }
 
@@ -147,7 +175,6 @@ document.addEventListener('DOMContentLoaded', () => {
         editTotal.value = inv.total;
         editTax.value = inv.tax;
 
-        // Fetch raw XML content from Go backend
         rawDisplay.textContent = 'Lade Rohdaten ...';
         try {
             const raw = await window.go.main.App.GetRawInvoiceContent(inv.path);
@@ -182,6 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
             inv.warn = false;
             inv.status = 'OK';
         }
+        updateKPIs();
         renderTable();
         closeEditor();
     }
@@ -200,7 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const result = await window.go.main.App.ExportToExcel(invoices);
             if (result.success) {
-                dataCount.textContent = result.sellerName + ' — ' + result.message;
+                dataCount.textContent = result.sellerName + ' \u2014 ' + result.message;
             } else {
                 dataCount.textContent = result.message;
             }
@@ -231,6 +259,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // --- Reset (Neue Verarbeitung) ---
+    const resetBtn = document.getElementById('reset-btn');
+    resetBtn.addEventListener('click', () => {
+        invoices = [];
+        editingIndex = -1;
+        tbody.innerHTML = '';
+        dataCount.textContent = '0 Eintr\u00E4ge geladen';
+        tableEmpty.classList.remove('hidden');
+        dropZone.classList.remove('hidden');
+        dataSection.classList.add('hidden');
+        updateKPIs();
+        switchTab(0);
+    });
+
     // --- Import Actions ---
     uploadBtn.addEventListener('click', async () => {
         try {
@@ -241,12 +283,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    window.runtime.EventsOn("wails:file-drop", async (x, y, paths) => {
-        try {
-            const entries = await window.go.main.App.ProcessDroppedFiles(paths);
+    // === Nativer Wails File Drop (blockiert Browser-Öffnen) ===
+    window.runtime.EventsOn("wails:file-drop", (x, y, paths) => {
+        window.go.main.App.ProcessDroppedFiles(paths).then((entries) => {
             loadInvoices(entries);
-        } catch (err) {
+        }).catch((err) => {
             console.error("Fehler bei Drag & Drop:", err);
-        }
+        });
     });
 });
