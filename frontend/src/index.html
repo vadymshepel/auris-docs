@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-    <title>AurisDocs Pro</title>
+    <title>AurisDocs</title>
     <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -24,8 +24,8 @@
     <div class="app-layout">
         <aside class="sidebar">
             <div class="brand">
-                AurisDocs <span class="accent">Pro</span>
-                <div class="brand-slogan">AurisDocs. Zeit ist Gold.</div>
+                AurisDocs
+                <div class="brand-slogan">Zeit ist Gold.</div>
             </div>
             <nav class="nav-menu">
                 <div class="nav-item active">Rechnungsverarbeitung</div>
@@ -84,8 +84,10 @@
                 <div class="datev-panel">
                     <h3>DATEV EXTF-CSV Export</h3>
                     <p>Generieren Sie eine DATEV-konforme CSV-Datei (Semikolon-getrennt) aus den geladenen Rechnungsdaten.</p>
-                    <button id="datev-export-btn" class="cta-button">DATEV EXTF-CSV generieren</button>
-                    <span id="datev-status" class="datev-status hidden"></span>
+                    <div class="datev-actions">
+                        <button id="datev-export-btn" class="cta-button">DATEV EXTF-CSV generieren</button>
+                        <span id="datev-status" class="datev-status hidden"></span>
+                    </div>
                 </div>
             </div>
 

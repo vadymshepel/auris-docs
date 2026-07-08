@@ -1,4 +1,4 @@
-# AurisDocs Pro
+# AurisDocs
 
 [![Go Version](https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go)](https://go.dev/)
 [![Wails](https://img.shields.io/badge/Wails-2.12-red?style=flat-square&logo=wails)](https://wails.io/)
@@ -7,7 +7,7 @@
 
 **AurisDocs** ist eine plattformübergreifende Desktop-Anwendung zur automatisierten Verarbeitung und Analyse von elektronischen Rechnungen im **XRechnung**-Format. Die Anwendung parst sowohl das **CII**- (Cross-Industry Invoice) als auch das **UBL**-Schema (Universal Business Language), validiert die rechnerische Korrektheit (Netto + Steuer = Brutto) und exportiert die Ergebnisse in eine professionell formatierte **Excel**-Arbeitsmappe.
 
-**AurisDocs. Zeit ist Gold**
+**Zeit ist Gold.**
 
 ---
 
@@ -19,6 +19,7 @@
   - [Unterstützte Standards](#unterstützte-standards)
   - [Rechnerische Validierung](#rechnerische-validierung)
 - [Excel-Export](#excel-export)
+- [DATEV-Export](#datev-export)
 - [Lizenzsystem](#lizenzsystem)
 - [Projektstruktur](#projektstruktur)
 - [Lokale Entwicklung](#lokale-entwicklung)
@@ -73,14 +74,17 @@ Die Anwendung folgt dem **Wails-App-Modell**: ein in Go geschriebener Backend-Ke
 
 | Funktion | Beschreibung |
 | --- | --- |
-| **Ordner-Scan** | Auswahl eines Verzeichnisses per Dialog; alle `.xml`-Dateien werden analysiert |
+| **Ordner-Scan** | Auswahl eines Verzeichnisses per Dialog; alle `.xml`- und `.pdf`-Dateien werden analysiert |
 | **Drag & Drop** | Dateien direkt auf das Anwendungsfenster ziehen |
 | **CII-Parsing** | Cross-Industry Invoice (XRechnung 2.x) |
 | **UBL-Parsing** | Universal Business Language (XRechnung 1.x) |
+| **PDF-Extraktion** | Extrahiert eingebettetes XML aus PDFs (ZUGFeRD / Factur-X) |
+| **XML-Rohdaten-Viewer** | Quell-XML im Modal mit Monospace-Darstellung und automatischer Scrollleiste |
 | **Rechnerische Prüfung** | Netto + Steuer = Brutto (Toleranz < 0,01 €) |
 | **Excel-Export** | `.xlsx` mit formatierter Kopfzeile, Autofilter und Spaltenbreiten-Anpassung |
+| **DATEV-Export** | DATEV-konformes EXTF-CSV (Semikolon-getrennt) mit SKR04-Kontenrahmen |
 | **Lizenzprüfung** | SHA-256-basierte Validierung beim Start |
-| **Warnmarkierung** | Zeilen mit Rechenabweichungen werden rot hinterlegt |
+| **Warnmarkierung** | Zeilen mit Rechenabweichungen werden orange hinterlegt |
 
 ---
 
@@ -160,7 +164,7 @@ Die Funktion `amountsMatch()` prüft die Gleichung:
 
 - **Toleranz:** 0,009 € – strenger als die geforderte 0,01-€-Schwelle
 - **Nicht prüfbar:** Wenn ein XML kein Netto-Feld enthält (z. B. ältere UBL-Dokumente ohne `TaxExclusiveAmount`), wird die Prüfung übersprungen und das Dokument als korrekt betrachtet
-- **Abweichung erkannt:** Die entsprechende Zeile in der Excel-Datei erhält den Status `WARN: Расхождение в расчетах` und wird **blassrot** (`#FFC7CE`) hinterlegt
+- **Abweichung erkannt:** Die entsprechende Zeile in der Excel-Datei erhält den Status `WARN` und wird **orange** hinterlegt
 
 ---
 
@@ -171,26 +175,44 @@ Der Export verwendet die Bibliothek [`github.com/xuri/excelize/v2`](https://gith
 ### Ausgabedatei
 
 - **Dateiname:** `invoice_report.xlsx`
-- **Speicherort:** Gleiches Verzeichnis wie die verarbeiteten XML-Dateien
+- **Speicherort:** Vom Benutzer ausgewähltes Zielverzeichnis
 
 ### Tabellenstruktur
 
 | Spalte | Überschrift | Inhalt |
 | --- | --- | --- |
-| A | Имя файла | Dateiname der XML-Quelle |
-| B | Продавец (Seller) | Name des Rechnungsstellers |
-| C | Сумма Брутто (EUR) | Brutto-Gesamtbetrag |
-| D | Налог НДС (EUR) | Umsatzsteuerbetrag |
-| E | Статус | `WARN: …` bei Abweichungen, sonst leer |
+| A | Dateiname | Dateiname der XML-/PDF-Quelle |
+| B | Verkäufer (Seller) | Name des Rechnungsstellers |
+| C | Bruttobetrag (EUR) | Brutto-Gesamtbetrag |
+| D | MwSt. (EUR) | Umsatzsteuerbetrag |
+| E | Status | `WARN` bei Abweichungen, sonst `OK` |
 
 ### Formatierung
 
 | Element | Stil |
 | --- | --- |
 | **Kopfzeile** | Dunkelblau (`#002060`), weiße fette Schrift (11 pt), zentriert, weiße Unterkante |
-| **Warnzeilen** | Blassroter Hintergrund (`#FFC7CE`) über alle fünf Spalten |
+| **Warnzeilen** | Oranger Hintergrund (`#FFC7CE`) über alle fünf Spalten |
 | **Spaltenbreite** | Automatisch berechnet (maximale Zeichenlänge + 4) |
 | **Autofilter** | Aktiviert für den gesamten Datenbereich (`A1:E{n}`) |
+
+---
+
+## DATEV-Export
+
+Die Funktion `ExportToDATEV()` in [`app.go`](./app.go) generiert eine DATEV-konforme CSV-Datei im **EXTF**-Format (ASCII, Semikolon-getrennt) mit folgender Struktur:
+
+| Feld | Inhalt |
+| --- | --- |
+| **Umsatz** | Bruttobetrag aus der Rechnung |
+| **Soll/Haben** | `H` (Haben = Einnahme) |
+| **Konto** | `4400` (Erlöse, SKR04) |
+| **Gegenkonto** | `1000` (Kasse/Bank, SKR04) |
+| **Belegdatum** | `01.01.2025` (Standardwert) |
+| **Belegfeld 1** | Dateiname der Quelldatei |
+| **Buchungstext** | Name des Rechnungsstellers |
+
+**Ausgabedatei:** `datev_export.csv` im vom Benutzer gewählten Zielverzeichnis.
 
 ---
 
@@ -216,10 +238,6 @@ SHA-256(Firmenname + Geheimer Salt) → Hex-String
 4. Frontend ruft `IsLicensed()` auf – bei `false` wird eine Sperrmeldung angezeigt
 5. `ProcessFolder()` und `ProcessDroppedFiles()` verweigern die Ausführung ohne gültige Lizenz
 
-### Fehlermeldung (UI)
-
-> Лицензия не найдена. Обратитесь в AurisDocs Support
-
 ---
 
 ## Projektstruktur
@@ -227,7 +245,7 @@ SHA-256(Firmenname + Geheimer Salt) → Hex-String
 ```text
 auris-docs/
 ├── main.go                     # Wails-Einstiegspunkt, Fensterkonfiguration
-├── app.go                      # Geschäftslogik: XML-Parsing, Excel-Export
+├── app.go                      # Geschäftslogik: XML-Parsing, Excel-/DATEV-Export
 ├── license.go                  # Lizenzvalidierung (SHA-256)
 ├── go.mod / go.sum             # Go-Modul-Definition
 ├── wails.json                  # Wails-Projektkonfiguration
@@ -330,6 +348,7 @@ go run ./cmd/keygen "AurisDocs GmbH" | Out-File -FilePath license.key -NoNewline
 | **Sprache** | Go | 1.25 |
 | **Desktop-Framework** | Wails | 2.12.0 |
 | **Excel-Bibliothek** | excelize | 2.11.0 |
+| **PDF-Bibliothek** | pdfcpu | 0.13.0 |
 | **Frontend-Bundler** | Vite | 3.x |
 | **UI** | Vanilla JavaScript | – |
 | **CSS-Ansatz** | Cartoon Brutalist | – |

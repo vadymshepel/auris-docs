@@ -141,6 +141,24 @@ body {
     font-size: 13px; font-weight: 600; border-radius: var(--radius);
     cursor: pointer; transition: background 0.15s;
 }
+
+/* DATEV panel */
+.datev-panel {
+    text-align: center;
+}
+.datev-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin-top: 16px;
+}
+.datev-status {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+.datev-status.hidden { display: none; }
 .cta-button:hover { background: var(--accent-hover); }
 
 .btn-secondary {
@@ -261,8 +279,8 @@ body {
     top: 0; left: 0;
     width: 100vw; height: 100vh;
     background: rgba(10, 14, 20, 0.94);
-    backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -346,8 +364,8 @@ body {
     top: 0; left: 0;
     width: 100vw; height: 100vh;
     background: rgba(10, 14, 20, 0.92);
-    backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
     display: flex;
     align-items: center;
     justify-content: center;
