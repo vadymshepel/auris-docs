@@ -34,10 +34,16 @@ func (a *App) startup(ctx context.Context) {
 	exe, err := os.Executable()
 	if err != nil {
 		a.licensed = false
+		runtime.EventsEmit(a.ctx, "license-failed")
 		return
 	}
 	dir := filepath.Dir(exe)
 	a.licensed = validateLicense(dir)
+	if a.licensed {
+		runtime.EventsEmit(a.ctx, "license-ok")
+	} else {
+		runtime.EventsEmit(a.ctx, "license-failed")
+	}
 }
 
 // IsLicensed gibt true zurück, wenn die Lizenz gültig ist. Wird vom Frontend beim Laden aufgerufen.

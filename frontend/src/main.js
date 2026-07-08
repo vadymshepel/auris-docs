@@ -1,4 +1,14 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const licenseOverlay = document.getElementById('license-overlay');
+
+    // License-DRM Event-Listener
+    window.runtime.EventsOn("license-ok", () => {
+        licenseOverlay.classList.add('hidden');
+    });
+    window.runtime.EventsOn("license-failed", () => {
+        licenseOverlay.classList.remove('hidden');
+    });
+
     const uploadBtn = document.getElementById('upload-btn');
     const resultCard = document.getElementById('result-card');
     const statusMsg = document.getElementById('status-msg');

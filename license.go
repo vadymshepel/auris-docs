@@ -8,30 +8,28 @@ import (
 
 const licenseSecret = "AurisDocs-Core-2026-SecureSalt!@#"
 
+// licenseSeed – fest codierter Seed, der mit dem Keygen übereinstimmen muss.
+const licenseSeed = "AurisDocs_Enterprise_Valid"
+
 // licenseFileName – Dateiname der Lizenzdatei im Arbeitsverzeichnis der Anwendung.
 const licenseFileName = "license.key"
 
 // validateLicense liest license.key aus dem angegebenen Verzeichnis und gleicht den
-// SHA-256-Hash (Firmenname + Salt) ab. Gibt true zurück, wenn die Datei existiert
+// SHA-256-Hash (Seed + Salt) ab. Gibt true zurück, wenn die Datei existiert
 // und der Schlüssel übereinstimmt.
 func validateLicense(dir string) bool {
 	data, err := os.ReadFile(dir + "/" + licenseFileName)
 	if err != nil {
 		return false
 	}
-	expected := generateLicenseKey(companyName)
+	expected := generateLicenseKey(licenseSeed)
 	return string(data) == expected
 }
 
-// companyName – fest codierter Name des Kundenunternehmens.
-// In einer Produktivumgebung sollte dieser Wert separat übergeben oder aus einer
-// Konfigurationsdatei gelesen werden.
-const companyName = "AurisDocs GmbH"
-
-// generateLicenseKey berechnet den SHA-256-Hash aus Firmenname + Salt und gibt
+// generateLicenseKey berechnet den SHA-256-Hash aus Seed + Salt und gibt
 // die Hex-Zeichenkette zurück.
-func generateLicenseKey(company string) string {
+func generateLicenseKey(seed string) string {
 	h := sha256.New()
-	h.Write([]byte(company + licenseSecret))
+	h.Write([]byte(seed + licenseSecret))
 	return hex.EncodeToString(h.Sum(nil))
 }

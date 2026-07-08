@@ -130,6 +130,50 @@ body {
 .value { font-size: 1.1rem; font-weight: 600; color: var(--text-white); }
 
 .hidden { display: none; }
+
+/* License-DRM Overlay */
+.license-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+}
+.license-overlay.hidden {
+    display: none;
+}
+.license-overlay-content {
+    text-align: center;
+    padding: 48px 64px;
+    background: rgba(17, 24, 39, 0.9);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 16px;
+    max-width: 500px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.license-icon {
+    font-size: 4rem;
+    margin-bottom: 20px;
+}
+.license-overlay-content h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin: 0 0 12px 0;
+}
+.license-overlay-content p {
+    font-size: 1rem;
+    color: #94a3b8;
+    margin: 0;
+    line-height: 1.6;
+}
 .success { color: #10b981; }
 .error { color: #ef4444; }
 
