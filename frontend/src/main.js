@@ -1,7 +1,10 @@
 document.addEventListener('DOMContentLoaded', () => {
+    // --- License DRM ---
     const licenseOverlay = document.getElementById('license-overlay');
+    const licenseInput = document.getElementById('license-key-input');
+    const licenseActivateBtn = document.getElementById('license-activate-btn');
+    const licenseError = document.getElementById('license-error');
 
-    // License-DRM Event-Listener
     window.runtime.EventsOn("license-ok", () => {
         licenseOverlay.classList.add('hidden');
     });
@@ -9,13 +12,50 @@ document.addEventListener('DOMContentLoaded', () => {
         licenseOverlay.classList.remove('hidden');
     });
 
-    const uploadBtn = document.getElementById('upload-btn');
-    const resultCard = document.getElementById('result-card');
-    const statusMsg = document.getElementById('status-msg');
-    const resSeller = document.getElementById('res-seller');
-    const resTotal = document.getElementById('res-total');
+    licenseActivateBtn.addEventListener('click', async () => {
+        const key = licenseInput.value.trim();
+        if (!key) return;
+        try {
+            const valid = await window.go.main.App.VerifyLicense(key);
+            if (!valid) {
+                licenseError.classList.remove('hidden');
+            } else {
+                licenseError.classList.add('hidden');
+            }
+        } catch (err) {
+            console.error("Fehler bei Lizenzaktivierung:", err);
+            licenseError.classList.remove('hidden');
+        }
+    });
 
-    // Tab-Navigation: Mapping von Nav-Index zu View-ID
+    licenseInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') licenseActivateBtn.click();
+    });
+
+    // --- DOM Referenzen ---
+    const uploadBtn = document.getElementById('upload-btn');
+    const dropZone = document.getElementById('drop-zone');
+    const dataSection = document.getElementById('data-section');
+    const dataCount = document.getElementById('data-count');
+    const tbody = document.getElementById('invoice-tbody');
+    const tableEmpty = document.getElementById('table-empty');
+    const exportBtn = document.getElementById('export-btn');
+
+    // Modal
+    const editorModal = document.getElementById('editor-modal');
+    const modalCloseBtn = document.getElementById('modal-close-btn');
+    const modalSaveBtn = document.getElementById('modal-save-btn');
+    const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    const editFilename = document.getElementById('edit-filename');
+    const editSeller = document.getElementById('edit-seller');
+    const editTotal = document.getElementById('edit-total');
+    const editTax = document.getElementById('edit-tax');
+
+    // --- State ---
+    let invoices = [];
+    let editingIndex = -1;
+
+    // --- Tab Navigation ---
     const navItems = document.querySelectorAll('.nav-item');
     const views = {
         0: document.getElementById('view-import'),
@@ -24,14 +64,9 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     function switchTab(index) {
-        // Alle .nav-item: active entfernen
         navItems.forEach(item => item.classList.remove('active'));
-        // Geklickten Tab aktivieren
         navItems[index].classList.add('active');
-
-        // Alle Views ausblenden
         Object.values(views).forEach(view => view.classList.add('hidden'));
-        // Ziel-View einblenden
         views[index].classList.remove('hidden');
     }
 
@@ -39,38 +74,129 @@ document.addEventListener('DOMContentLoaded', () => {
         item.addEventListener('click', () => switchTab(index));
     });
 
-    function displayResult(result) {
-        resultCard.classList.remove('hidden');
-        statusMsg.textContent = result.message;
-        
-        if (result.success) {
-            statusMsg.className = 'success';
-            resSeller.textContent = result.sellerName;
-            resTotal.textContent = result.totalAmount + " -> " + result.taxAmount;
-        } else {
-            statusMsg.className = 'error';
-            resSeller.textContent = '-';
-            resTotal.textContent = '-';
+    // --- Table Rendering ---
+    function renderTable() {
+        tbody.innerHTML = '';
+        if (invoices.length === 0) {
+            tableEmpty.classList.remove('hidden');
+            dataCount.textContent = '0 Einträge geladen';
+            return;
         }
+        tableEmpty.classList.add('hidden');
+        dataCount.textContent = invoices.length + ' Einträge geladen';
+
+        invoices.forEach((inv, idx) => {
+            const tr = document.createElement('tr');
+            if (inv.warn) tr.classList.add('row-warn');
+
+            tr.innerHTML = `
+                <td>${escapeText(inv.filename)}</td>
+                <td>${escapeText(inv.seller)}</td>
+                <td>${escapeText(inv.total)}</td>
+                <td>${escapeText(inv.tax)}</td>
+                <td class="${inv.warn ? 'cell-warn' : ''}">${escapeText(inv.status)}</td>
+            `;
+
+            tr.addEventListener('click', () => openEditor(idx));
+            tbody.appendChild(tr);
+        });
     }
 
-    // Klick auf den Button „Ordner auswählen"
-    uploadBtn.addEventListener('click', async () => {
+    function escapeText(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    // --- Data Loading ---
+    function loadInvoices(entries) {
+        if (!entries || entries.length === 0) {
+            invoices = [];
+        } else {
+            invoices = entries;
+        }
+        dropZone.classList.add('hidden');
+        dataSection.classList.remove('hidden');
+        renderTable();
+    }
+
+    // --- Modal Editor ---
+    function openEditor(index) {
+        editingIndex = index;
+        const inv = invoices[index];
+        editFilename.value = inv.filename;
+        editSeller.value = inv.seller;
+        editTotal.value = inv.total;
+        editTax.value = inv.tax;
+        editorModal.classList.remove('hidden');
+    }
+
+    function closeEditor() {
+        editorModal.classList.add('hidden');
+        editingIndex = -1;
+    }
+
+    function saveEditor() {
+        if (editingIndex < 0) return;
+        const inv = invoices[editingIndex];
+        inv.seller = editSeller.value.trim();
+        inv.total = editTotal.value.trim();
+        inv.tax = editTax.value.trim();
+        // Re-check warn status after edit
+        const net = parseFloat(inv.net);
+        const tax = parseFloat(inv.tax);
+        const total = parseFloat(inv.total);
+        if (!isNaN(net) && !isNaN(tax) && !isNaN(total) && Math.abs((net + tax) - total) >= 0.009) {
+            inv.warn = true;
+            inv.status = 'WARN';
+        } else if (!isNaN(net) && !isNaN(tax) && !isNaN(total)) {
+            inv.warn = false;
+            inv.status = 'OK';
+        }
+        renderTable();
+        closeEditor();
+    }
+
+    modalCloseBtn.addEventListener('click', closeEditor);
+    modalCancelBtn.addEventListener('click', closeEditor);
+    modalSaveBtn.addEventListener('click', saveEditor);
+
+    // Close modal on overlay click
+    editorModal.addEventListener('click', (e) => {
+        if (e.target === editorModal) closeEditor();
+    });
+
+    // --- Export ---
+    exportBtn.addEventListener('click', async () => {
+        if (invoices.length === 0) return;
         try {
-            const data = await window.go.main.App.ProcessFolder();
-            displayResult(data);
+            const result = await window.go.main.App.ExportToExcel(invoices);
+            if (result.success) {
+                dataCount.textContent = result.sellerName + ' — ' + result.message;
+            } else {
+                dataCount.textContent = result.message;
+            }
         } catch (err) {
-            console.error("Ошибка вызова Go метода:", err);
+            console.error("Fehler beim Export:", err);
         }
     });
 
-    // Nativer Drag-&-Drop-Handler von Wails
+    // --- Import Actions ---
+    uploadBtn.addEventListener('click', async () => {
+        try {
+            const entries = await window.go.main.App.ProcessFolder();
+            loadInvoices(entries);
+        } catch (err) {
+            console.error("Fehler bei ProcessFolder:", err);
+        }
+    });
+
     window.runtime.EventsOn("wails:file-drop", async (x, y, paths) => {
         try {
-            const data = await window.go.main.App.ProcessDroppedFiles(paths);
-            displayResult(data);
+            const entries = await window.go.main.App.ProcessDroppedFiles(paths);
+            loadInvoices(entries);
         } catch (err) {
-            console.error("Ошибка Drag & Drop:", err);
+            console.error("Fehler bei Drag & Drop:", err);
         }
     });
 });

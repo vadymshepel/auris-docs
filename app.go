@@ -31,14 +31,7 @@ func NewApp() *App {
 // startup wird beim Anwendungsstart aufgerufen und speichert den OS-Kontext
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	exe, err := os.Executable()
-	if err != nil {
-		a.licensed = false
-		runtime.EventsEmit(a.ctx, "license-failed")
-		return
-	}
-	dir := filepath.Dir(exe)
-	a.licensed = validateLicense(dir)
+	a.licensed = validateLicense()
 	if a.licensed {
 		runtime.EventsEmit(a.ctx, "license-ok")
 	} else {
@@ -51,22 +44,35 @@ func (a *App) IsLicensed() bool {
 	return a.licensed
 }
 
-// InvoiceResult beschreibt die Antwortstruktur für die Benutzeroberfläche (JavaScript)
+// VerifyLicense prüft einen vom Benutzer eingegebenen Lizenzschlüssel.
+// Bei Erfolg wird der Schlüssel persistent gespeichert und die App als lizenziert markiert.
+func (a *App) VerifyLicense(key string) bool {
+	if VerifyLicense(key) {
+		a.licensed = true
+		runtime.EventsEmit(a.ctx, "license-ok")
+		return true
+	}
+	return false
+}
+
+// InvoiceEntry repräsentiert eine geparste Rechnung für die UI.
+type InvoiceEntry struct {
+	Filename string `json:"filename"`
+	Seller   string `json:"seller"`
+	Net      string `json:"net"`
+	Total    string `json:"total"`
+	Tax      string `json:"tax"`
+	Status   string `json:"status"`
+	Warn     bool   `json:"warn"`
+}
+
+// InvoiceResult beschreibt die Antwort auf einen Export-Vorgang.
 type InvoiceResult struct {
 	Success     bool   `json:"success"`
 	SellerName  string `json:"sellerName"`
 	TotalAmount string `json:"totalAmount"`
 	TaxAmount   string `json:"taxAmount"`
 	Message     string `json:"message"`
-}
-
-// InvoiceData enthält die geparsten Daten einer einzelnen Rechnung
-type InvoiceData struct {
-	Seller string
-	Net    string
-	Total  string
-	Tax    string
-	Warn   bool
 }
 
 // --- XML-PARSING-STRUKTUREN ---
@@ -111,20 +117,23 @@ type UBLInvoice struct {
 
 // --- UNIVERSELLER PARSING-ALGORITHMUS ---
 
-func parseAnyXRechnung(fileData []byte) (InvoiceData, bool) {
+func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
 	// Versuch 1: Als CII parsen
 	var cii CrossIndustryInvoice
 	if err := xml.Unmarshal(fileData, &cii); err == nil && cii.SupplyChainTradeTransaction.ApplicableHeaderTradeAgreement.SellerTradeParty.Name != "" {
-		d := InvoiceData{
+		s := cii.SupplyChainTradeTransaction.ApplicableHeaderTradeSettlement.SpecifiedTradeSettlementHeaderMonetarySummation
+		entry := InvoiceEntry{
 			Seller: cii.SupplyChainTradeTransaction.ApplicableHeaderTradeAgreement.SellerTradeParty.Name,
-			Net:    cii.SupplyChainTradeTransaction.ApplicableHeaderTradeSettlement.SpecifiedTradeSettlementHeaderMonetarySummation.TaxBasisTotalAmount,
-			Total:  cii.SupplyChainTradeTransaction.ApplicableHeaderTradeSettlement.SpecifiedTradeSettlementHeaderMonetarySummation.GrandTotalAmount,
-			Tax:    cii.SupplyChainTradeTransaction.ApplicableHeaderTradeSettlement.SpecifiedTradeSettlementHeaderMonetarySummation.TaxTotalAmount,
+			Net:    s.TaxBasisTotalAmount,
+			Total:  s.GrandTotalAmount,
+			Tax:    s.TaxTotalAmount,
+			Status: "OK",
 		}
-		if d.Net != "" {
-			d.Warn = !amountsMatch(d.Net, d.Tax, d.Total)
+		if entry.Net != "" && !amountsMatch(entry.Net, entry.Tax, entry.Total) {
+			entry.Status = "WARN"
+			entry.Warn = true
 		}
-		return d, true
+		return entry, true
 	}
 
 	// Versuch 2: Als UBL parsen
@@ -134,19 +143,21 @@ func parseAnyXRechnung(fileData []byte) (InvoiceData, bool) {
 		if len(ubl.TaxTotal) > 0 {
 			taxAmt = ubl.TaxTotal[0].TaxAmount
 		}
-		d := InvoiceData{
+		entry := InvoiceEntry{
 			Seller: ubl.AccountingSupplierParty.Party.PartyName.Name,
 			Net:    ubl.LegalMonetaryTotal.TaxExclusiveAmount,
 			Total:  ubl.LegalMonetaryTotal.TaxInclusiveAmount,
 			Tax:    taxAmt,
+			Status: "OK",
 		}
-		if d.Net != "" {
-			d.Warn = !amountsMatch(d.Net, d.Tax, d.Total)
+		if entry.Net != "" && !amountsMatch(entry.Net, entry.Tax, entry.Total) {
+			entry.Status = "WARN"
+			entry.Warn = true
 		}
-		return d, true
+		return entry, true
 	}
 
-	return InvoiceData{}, false
+	return InvoiceEntry{}, false
 }
 
 // extractXMLFromPDF öffnet eine PDF-Datei, listet alle Anhänge (Attachments) auf
@@ -165,7 +176,6 @@ func extractXMLFromPDF(filePath string) ([]byte, error) {
 		return nil, fmt.Errorf("PDF-Anhänge nicht lesbar: %w", err)
 	}
 
-	// Nach einem .xml-Anhang suchen
 	for _, att := range atts {
 		if strings.HasSuffix(strings.ToLower(att.FileName), ".xml") {
 			return io.ReadAll(att.Reader)
@@ -181,22 +191,101 @@ func amountsMatch(net, tax, total string) bool {
 	t, err2 := strconv.ParseFloat(tax, 64)
 	g, err3 := strconv.ParseFloat(total, 64)
 	if err1 != nil || err2 != nil || err3 != nil {
-		return true // Kann nicht geprüft werden – wird als korrekt betrachtet
+		return true
 	}
 	return math.Abs((n+t)-g) < 0.009
 }
 
-// --- GESCHÄFTSLOGIK – VERARBEITUNG ---
+// --- PARSE-PIPELINE ---
 
-// processFilesList generiert einen Bericht aus einer Liste von Dateipfaden
-func (a *App) processFilesList(folderPath string, files []string) InvoiceResult {
+// parseInvoiceFiles parst eine Liste von Dateipfaden (.xml oder .pdf) und gibt
+// die extrahierten Rechnungseinträge zurück.
+func parseInvoiceFiles(paths []string) []InvoiceEntry {
+	var results []InvoiceEntry
+	for _, path := range paths {
+		ext := strings.ToLower(filepath.Ext(path))
+		var data []byte
+		var err error
+
+		if ext == ".pdf" {
+			data, err = extractXMLFromPDF(path)
+		} else {
+			data, err = os.ReadFile(path)
+		}
+		if err != nil {
+			continue
+		}
+
+		entry, ok := parseAnyXRechnung(data)
+		if ok {
+			entry.Filename = filepath.Base(path)
+			results = append(results, entry)
+		}
+	}
+	return results
+}
+
+// --- ÖFFENTLICHE METHODEN (Frontend-Bindings) ---
+
+// ProcessFolder öffnet einen Ordnerdialog, parst alle XML/PDF-Dateien und gibt
+// die Liste der Rechnungseinträge als JSON-Array zurück.
+func (a *App) ProcessFolder() []InvoiceEntry {
+	if !a.licensed {
+		return nil
+	}
+	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Verzeichnis mit XRechnung-Dateien auswählen",
+	})
+	if err != nil || folder == "" {
+		return nil
+	}
+
+	entries, _ := os.ReadDir(folder)
+	var paths []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := strings.ToLower(e.Name())
+		if strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".pdf") {
+			paths = append(paths, filepath.Join(folder, e.Name()))
+		}
+	}
+	return parseInvoiceFiles(paths)
+}
+
+// ProcessDroppedFiles wird bei Drag & Drop aufgerufen und gibt die geparsten
+// Einträge als JSON-Array zurück.
+func (a *App) ProcessDroppedFiles(paths []string) []InvoiceEntry {
+	if !a.licensed {
+		return nil
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return parseInvoiceFiles(paths)
+}
+
+// ExportToExcel erzeugt aus der übergebenen Liste von Rechnungseinträgen eine
+// Excel-Datei im vom Benutzer gewählten Verzeichnis.
+func (a *App) ExportToExcel(entries []InvoiceEntry) InvoiceResult {
+	if len(entries) == 0 {
+		return InvoiceResult{Success: false, Message: "Keine Einträge zum Exportieren vorhanden."}
+	}
+
+	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Zielverzeichnis für den Export auswählen",
+	})
+	if err != nil || folder == "" {
+		return InvoiceResult{Success: false, Message: "Kein Zielverzeichnis ausgewählt."}
+	}
+
 	f := excelize.NewFile()
 	defer f.Close()
 
 	sheet := "Sheet1"
-	headers := []string{"Имя файла", "Продавец (Seller)", "Сумма Брутто (EUR)", "Налог НДС (EUR)", "Статус"}
+	headers := []string{"Dateiname", "Verkäufer (Seller)", "Bruttobetrag (EUR)", "MwSt. (EUR)", "Status"}
 
-	// Kopfzeilenstil: dunkelblauer Hintergrund, weiße fette Schrift
 	headerStyle, err := f.NewStyle(&excelize.Style{
 		Font:      &excelize.Font{Bold: true, Color: "FFFFFF", Size: 11},
 		Fill:      excelize.Fill{Type: "pattern", Color: []string{"002060"}, Pattern: 1},
@@ -206,18 +295,16 @@ func (a *App) processFilesList(folderPath string, files []string) InvoiceResult 
 		},
 	})
 	if err != nil {
-		return InvoiceResult{Success: false, Message: "Не удалось создать стиль шапки."}
+		return InvoiceResult{Success: false, Message: "Fehler beim Erstellen des Kopfzeilenstils."}
 	}
 
-	// Warnzeilenstil: blassroter Hintergrund
 	warnStyle, err := f.NewStyle(&excelize.Style{
 		Fill: excelize.Fill{Type: "pattern", Color: []string{"FFC7CE"}, Pattern: 1},
 	})
 	if err != nil {
-		return InvoiceResult{Success: false, Message: "Не удалось создать стиль предупреждения."}
+		return InvoiceResult{Success: false, Message: "Fehler beim Erstellen des Warnstils."}
 	}
 
-	// Kopfzeile schreiben
 	for i, h := range headers {
 		col, _ := excelize.ColumnNumberToName(i + 1)
 		cell := col + "1"
@@ -225,43 +312,19 @@ func (a *App) processFilesList(folderPath string, files []string) InvoiceResult 
 		f.SetCellStyle(sheet, cell, cell, headerStyle)
 	}
 
-	count := 0
-	for _, path := range files {
-		ext := strings.ToLower(filepath.Ext(path))
-		var data []byte
-		var err error
-
-		if ext == ".pdf" {
-			// ZUGFeRD: XML aus PDF-Anhang extrahieren
-			data, err = extractXMLFromPDF(path)
-		} else {
-			// Reine XML-Datei (XRechnung CII/UBL)
-			data, err = os.ReadFile(path)
-		}
-		if err != nil {
-			continue
-		}
-
-		inv, ok := parseAnyXRechnung(data)
-		if ok {
-			row := count + 2
-			f.SetCellValue(sheet, fmt.Sprintf("A%d", row), filepath.Base(path))
-			f.SetCellValue(sheet, fmt.Sprintf("B%d", row), inv.Seller)
-			f.SetCellValue(sheet, fmt.Sprintf("C%d", row), inv.Total)
-			f.SetCellValue(sheet, fmt.Sprintf("D%d", row), inv.Tax)
-			if inv.Warn {
-				f.SetCellValue(sheet, fmt.Sprintf("E%d", row), "WARN: Расхождение в расчетах")
-				f.SetCellStyle(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("E%d", row), warnStyle)
-			}
-			count++
+	for i, entry := range entries {
+		row := i + 2
+		f.SetCellValue(sheet, fmt.Sprintf("A%d", row), entry.Filename)
+		f.SetCellValue(sheet, fmt.Sprintf("B%d", row), entry.Seller)
+		f.SetCellValue(sheet, fmt.Sprintf("C%d", row), entry.Total)
+		f.SetCellValue(sheet, fmt.Sprintf("D%d", row), entry.Tax)
+		f.SetCellValue(sheet, fmt.Sprintf("E%d", row), entry.Status)
+		if entry.Warn {
+			f.SetCellStyle(sheet, fmt.Sprintf("A%d", row), fmt.Sprintf("E%d", row), warnStyle)
 		}
 	}
 
-	if count == 0 {
-		return InvoiceResult{Success: false, Message: "В выбранном источнике нет валидных файлов XRechnung."}
-	}
-
-	// Automatische Spaltenbreite (Heuristik: maximale Wertlänge)
+	count := len(entries)
 	for colIdx := 1; colIdx <= len(headers); colIdx++ {
 		col, _ := excelize.ColumnNumberToName(colIdx)
 		maxLen := 0
@@ -278,54 +341,19 @@ func (a *App) processFilesList(folderPath string, files []string) InvoiceResult 
 		f.SetColWidth(sheet, col, col, float64(maxLen)+4)
 	}
 
-	// Autofilter für alle Datenspalten
 	lastCol, _ := excelize.ColumnNumberToName(len(headers))
 	f.AutoFilter(sheet, fmt.Sprintf("A1:%s%d", lastCol, count+1), []excelize.AutoFilterOptions{})
 
-	xlsxPath := filepath.Join(folderPath, "invoice_report.xlsx")
+	xlsxPath := filepath.Join(folder, "invoice_report.xlsx")
 	if err := f.SaveAs(xlsxPath); err != nil {
-		return InvoiceResult{Success: false, Message: "Не удалось сохранить файл отчета."}
+		return InvoiceResult{Success: false, Message: "Fehler beim Speichern der Excel-Datei."}
 	}
 
 	return InvoiceResult{
 		Success:     true,
-		SellerName:  fmt.Sprintf("Успешно обработано: %d шт.", count),
-		TotalAmount: "Отчет сформирован",
-		TaxAmount:   "invoice_report.xlsx",
-		Message:     "✅ Анализ документов завершен!",
+		SellerName:  fmt.Sprintf("%d Einträge exportiert", count),
+		TotalAmount: "invoice_report.xlsx",
+		TaxAmount:   folder,
+		Message:     "Export erfolgreich abgeschlossen.",
 	}
-}
-
-// ProcessFolder wird per Button ausgelöst: öffnet den Ordnerdialog
-func (a *App) ProcessFolder() InvoiceResult {
-	if !a.licensed {
-		return InvoiceResult{Success: false, Message: "Лицензия не найдена. Обратитесь в AurisDocs Support"}
-	}
-	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Выберите папку со счетами XRechnung",
-	})
-	if err != nil || folder == "" {
-		return InvoiceResult{Success: false, Message: "Папка не выбрана"}
-	}
-
-	entries, _ := os.ReadDir(folder)
-	var paths []string
-	for _, e := range entries {
-		if !e.IsDir() && (strings.HasSuffix(strings.ToLower(e.Name()), ".xml") || strings.HasSuffix(strings.ToLower(e.Name()), ".pdf")) {
-			paths = append(paths, filepath.Join(folder, e.Name()))
-		}
-	}
-	return a.processFilesList(folder, paths)
-}
-
-// ProcessDroppedFiles wird bei Drag & Drop von Dateien aufgerufen
-func (a *App) ProcessDroppedFiles(paths []string) InvoiceResult {
-	if !a.licensed {
-		return InvoiceResult{Success: false, Message: "Лицензия не найдена. Обратитесь в AurisDocs Support"}
-	}
-	if len(paths) == 0 {
-		return InvoiceResult{Success: false, Message: "Файлы не переданы"}
-	}
-	// Bericht neben der ersten abgelegten Datei speichern
-	return a.processFilesList(filepath.Dir(paths[0]), paths)
 }

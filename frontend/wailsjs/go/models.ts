@@ -1,5 +1,29 @@
 export namespace main {
 	
+	export class InvoiceEntry {
+	    filename: string;
+	    seller: string;
+	    net: string;
+	    total: string;
+	    tax: string;
+	    status: string;
+	    warn: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new InvoiceEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.filename = source["filename"];
+	        this.seller = source["seller"];
+	        this.net = source["net"];
+	        this.total = source["total"];
+	        this.tax = source["tax"];
+	        this.status = source["status"];
+	        this.warn = source["warn"];
+	    }
+	}
 	export class InvoiceResult {
 	    success: boolean;
 	    sellerName: string;

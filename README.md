@@ -7,6 +7,8 @@
 
 **AurisDocs** ist eine plattformübergreifende Desktop-Anwendung zur automatisierten Verarbeitung und Analyse von elektronischen Rechnungen im **XRechnung**-Format. Die Anwendung parst sowohl das **CII**- (Cross-Industry Invoice) als auch das **UBL**-Schema (Universal Business Language), validiert die rechnerische Korrektheit (Netto + Steuer = Brutto) und exportiert die Ergebnisse in eine professionell formatierte **Excel**-Arbeitsmappe.
 
+**AurisDocs. Zeit ist Gold**
+
 ---
 
 ## Inhaltsverzeichnis
