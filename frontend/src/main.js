@@ -1,3 +1,17 @@
+// --- Global Drag & Drop Prevention ---
+// Blockiert das Standardverhalten des Browsers bei Datei-Drops,
+// damit Dateien ausschließlich an Go/Wails weitergeleitet werden.
+['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    window.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+    });
+    document.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+    });
+});
+
 document.addEventListener('DOMContentLoaded', () => {
     // --- License DRM ---
     const licenseOverlay = document.getElementById('license-overlay');
@@ -52,16 +66,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const editTax = document.getElementById('edit-tax');
     const rawDisplay = document.getElementById('raw-xml-display');
 
+    // DATEV
+    const datevExportBtn = document.getElementById('datev-export-btn');
+    const datevStatus = document.getElementById('datev-status');
+
     // --- State ---
     let invoices = [];
     let editingIndex = -1;
 
-    // --- Tab Navigation ---
+    // --- Tab Navigation (2 Tabs: 0=Import, 1=DATEV) ---
     const navItems = document.querySelectorAll('.nav-item');
     const views = {
         0: document.getElementById('view-import'),
-        1: document.getElementById('view-datev'),
-        2: document.getElementById('view-logs')
+        1: document.getElementById('view-datev')
     };
 
     function switchTab(index) {
@@ -130,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
         editTotal.value = inv.total;
         editTax.value = inv.tax;
 
-        // Fetch raw XML content
+        // Fetch raw XML content from Go backend
         rawDisplay.textContent = 'Lade Rohdaten ...';
         try {
             const raw = await window.go.main.App.GetRawInvoiceContent(inv.path);
@@ -173,12 +190,11 @@ document.addEventListener('DOMContentLoaded', () => {
     modalCancelBtn.addEventListener('click', closeEditor);
     modalSaveBtn.addEventListener('click', saveEditor);
 
-    // Close modal on overlay click
     editorModal.addEventListener('click', (e) => {
         if (e.target === editorModal) closeEditor();
     });
 
-    // --- Export ---
+    // --- Excel Export ---
     exportBtn.addEventListener('click', async () => {
         if (invoices.length === 0) return;
         try {
@@ -194,8 +210,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- DATEV Export ---
-    const datevExportBtn = document.getElementById('datev-export-btn');
-    const datevStatus = document.getElementById('datev-status');
     datevExportBtn.addEventListener('click', async () => {
         if (invoices.length === 0) {
             datevStatus.textContent = 'Keine Rechnungsdaten geladen.';
