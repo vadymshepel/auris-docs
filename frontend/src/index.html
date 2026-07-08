@@ -46,8 +46,8 @@
                 </div>
             </header>
 
+            <!-- Tab 0: Rechnungsverarbeitung -->
             <div id="view-import" class="workspace">
-                <!-- Drop-Zone (wird ausgeblendet, sobald Daten geladen sind) -->
                 <div class="drop-zone" id="drop-zone">
                     <div class="drop-icon">📄</div>
                     <h3>XML-Import (XRechnung / UBL / ZUGFeRD)</h3>
@@ -56,7 +56,6 @@
                     <button id="upload-btn" class="cta-button">Verzeichnis auswählen</button>
                 </div>
 
-                <!-- Data-Grid-Bereich -->
                 <div id="data-section" class="data-section hidden">
                     <div class="data-toolbar">
                         <span id="data-count" class="data-count">0 Einträge geladen</span>
@@ -80,13 +79,17 @@
                 </div>
             </div>
 
-            <div id="view-datev" class="workspace placeholder-view hidden">
-                <div class="placeholder-card">
-                    <h3>DATEV-Integration</h3>
-                    <p class="placeholder-text">In Entwicklung</p>
+            <!-- Tab 1: DATEV-Integration -->
+            <div id="view-datev" class="workspace hidden">
+                <div class="datev-panel">
+                    <h3>DATEV EXTF-CSV Export</h3>
+                    <p>Generieren Sie eine DATEV-konforme CSV-Datei (Semikolon-getrennt) aus den geladenen Rechnungsdaten.</p>
+                    <button id="datev-export-btn" class="cta-button">DATEV EXTF-CSV generieren</button>
+                    <span id="datev-status" class="datev-status hidden"></span>
                 </div>
             </div>
 
+            <!-- Tab 2: Berichtsarchiv -->
             <div id="view-logs" class="workspace placeholder-view hidden">
                 <div class="placeholder-card">
                     <h3>Berichtsverlauf</h3>
@@ -106,9 +109,7 @@
             <div class="modal-body">
                 <div class="modal-raw">
                     <span class="modal-label">Rohdaten (XML-Quelle)</span>
-                    <div id="modal-raw-content" class="modal-raw-box">
-                        <p>Die Rohdaten-Anzeige ist in dieser Version noch nicht verfügbar.</p>
-                    </div>
+                    <pre class="modal-raw-box"><code id="raw-xml-display"></code></pre>
                 </div>
                 <div class="modal-form">
                     <span class="modal-label">Stammdaten bearbeiten</span>

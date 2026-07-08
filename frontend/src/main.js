@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const editSeller = document.getElementById('edit-seller');
     const editTotal = document.getElementById('edit-total');
     const editTax = document.getElementById('edit-tax');
+    const rawDisplay = document.getElementById('raw-xml-display');
 
     // --- State ---
     let invoices = [];
@@ -121,13 +122,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // --- Modal Editor ---
-    function openEditor(index) {
+    async function openEditor(index) {
         editingIndex = index;
         const inv = invoices[index];
         editFilename.value = inv.filename;
         editSeller.value = inv.seller;
         editTotal.value = inv.total;
         editTax.value = inv.tax;
+
+        // Fetch raw XML content
+        rawDisplay.textContent = 'Lade Rohdaten ...';
+        try {
+            const raw = await window.go.main.App.GetRawInvoiceContent(inv.path);
+            rawDisplay.textContent = raw;
+        } catch (err) {
+            console.error('Fehler beim Laden der Rohdaten:', err);
+            rawDisplay.textContent = 'Fehler: Rohdaten konnten nicht geladen werden.';
+        }
+
         editorModal.classList.remove('hidden');
     }
 
@@ -178,6 +190,30 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (err) {
             console.error("Fehler beim Export:", err);
+        }
+    });
+
+    // --- DATEV Export ---
+    const datevExportBtn = document.getElementById('datev-export-btn');
+    const datevStatus = document.getElementById('datev-status');
+    datevExportBtn.addEventListener('click', async () => {
+        if (invoices.length === 0) {
+            datevStatus.textContent = 'Keine Rechnungsdaten geladen.';
+            datevStatus.classList.remove('hidden');
+            return;
+        }
+        datevStatus.textContent = 'Exportiere ...';
+        datevStatus.classList.remove('hidden');
+        try {
+            const result = await window.go.main.App.ExportToDATEV(invoices);
+            if (result.success) {
+                datevStatus.textContent = result.message + ' (' + result.totalAmount + ')';
+            } else {
+                datevStatus.textContent = result.message;
+            }
+        } catch (err) {
+            console.error('Fehler beim DATEV-Export:', err);
+            datevStatus.textContent = 'Export fehlgeschlagen.';
         }
     });
 

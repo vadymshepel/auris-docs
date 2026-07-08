@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -39,13 +40,12 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 
-// IsLicensed gibt true zurück, wenn die Lizenz gültig ist. Wird vom Frontend beim Laden aufgerufen.
+// IsLicensed gibt true zurück, wenn die Lizenz gültig ist.
 func (a *App) IsLicensed() bool {
 	return a.licensed
 }
 
 // VerifyLicense prüft einen vom Benutzer eingegebenen Lizenzschlüssel.
-// Bei Erfolg wird der Schlüssel persistent gespeichert und die App als lizenziert markiert.
 func (a *App) VerifyLicense(key string) bool {
 	if VerifyLicense(key) {
 		a.licensed = true
@@ -58,6 +58,7 @@ func (a *App) VerifyLicense(key string) bool {
 // InvoiceEntry repräsentiert eine geparste Rechnung für die UI.
 type InvoiceEntry struct {
 	Filename string `json:"filename"`
+	Path     string `json:"path"`
 	Seller   string `json:"seller"`
 	Net      string `json:"net"`
 	Total    string `json:"total"`
@@ -77,7 +78,6 @@ type InvoiceResult struct {
 
 // --- XML-PARSING-STRUKTUREN ---
 
-// CrossIndustryInvoice bildet die CII-Nachrichtenstruktur ab
 type CrossIndustryInvoice struct {
 	XMLName                     xml.Name `xml:"CrossIndustryInvoice"`
 	SupplyChainTradeTransaction struct {
@@ -96,7 +96,6 @@ type CrossIndustryInvoice struct {
 	} `xml:"SupplyChainTradeTransaction"`
 }
 
-// UBLInvoice bildet die UBL-Rechnungsstruktur ab
 type UBLInvoice struct {
 	XMLName                 xml.Name `xml:"Invoice"`
 	AccountingSupplierParty struct {
@@ -118,7 +117,6 @@ type UBLInvoice struct {
 // --- UNIVERSELLER PARSING-ALGORITHMUS ---
 
 func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
-	// Versuch 1: Als CII parsen
 	var cii CrossIndustryInvoice
 	if err := xml.Unmarshal(fileData, &cii); err == nil && cii.SupplyChainTradeTransaction.ApplicableHeaderTradeAgreement.SellerTradeParty.Name != "" {
 		s := cii.SupplyChainTradeTransaction.ApplicableHeaderTradeSettlement.SpecifiedTradeSettlementHeaderMonetarySummation
@@ -136,7 +134,6 @@ func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
 		return entry, true
 	}
 
-	// Versuch 2: Als UBL parsen
 	var ubl UBLInvoice
 	if err := xml.Unmarshal(fileData, &ubl); err == nil && ubl.AccountingSupplierParty.Party.PartyName.Name != "" {
 		taxAmt := "0.00"
@@ -160,9 +157,6 @@ func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
 	return InvoiceEntry{}, false
 }
 
-// extractXMLFromPDF öffnet eine PDF-Datei, listet alle Anhänge (Attachments) auf
-// und gibt den Inhalt des ersten .xml-Anhangs zurück (z. B. factur-x.xml oder
-// zugferd-invoice.xml).
 func extractXMLFromPDF(filePath string) ([]byte, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -185,7 +179,6 @@ func extractXMLFromPDF(filePath string) ([]byte, error) {
 	return nil, fmt.Errorf("kein XML-Anhang in der PDF gefunden")
 }
 
-// amountsMatch prüft, ob Net + Tax == Total mit einer Toleranz von 0,009 (< 0,01 €)
 func amountsMatch(net, tax, total string) bool {
 	n, err1 := strconv.ParseFloat(net, 64)
 	t, err2 := strconv.ParseFloat(tax, 64)
@@ -198,8 +191,6 @@ func amountsMatch(net, tax, total string) bool {
 
 // --- PARSE-PIPELINE ---
 
-// parseInvoiceFiles parst eine Liste von Dateipfaden (.xml oder .pdf) und gibt
-// die extrahierten Rechnungseinträge zurück.
 func parseInvoiceFiles(paths []string) []InvoiceEntry {
 	var results []InvoiceEntry
 	for _, path := range paths {
@@ -219,16 +210,36 @@ func parseInvoiceFiles(paths []string) []InvoiceEntry {
 		entry, ok := parseAnyXRechnung(data)
 		if ok {
 			entry.Filename = filepath.Base(path)
+			entry.Path = path
 			results = append(results, entry)
 		}
 	}
 	return results
 }
 
+// --- RAW-INHALT-LESER ---
+
+// GetRawInvoiceContent liefert den Quell-XML-Inhalt einer Rechnungsdatei.
+// Bei .xml-Dateien wird der Dateiinhalt direkt gelesen, bei .pdf das
+// eingebettete XML extrahiert.
+func (a *App) GetRawInvoiceContent(filePath string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	var data []byte
+	var err error
+
+	if ext == ".pdf" {
+		data, err = extractXMLFromPDF(filePath)
+	} else {
+		data, err = os.ReadFile(filePath)
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
 // --- ÖFFENTLICHE METHODEN (Frontend-Bindings) ---
 
-// ProcessFolder öffnet einen Ordnerdialog, parst alle XML/PDF-Dateien und gibt
-// die Liste der Rechnungseinträge als JSON-Array zurück.
 func (a *App) ProcessFolder() []InvoiceEntry {
 	if !a.licensed {
 		return nil
@@ -254,8 +265,6 @@ func (a *App) ProcessFolder() []InvoiceEntry {
 	return parseInvoiceFiles(paths)
 }
 
-// ProcessDroppedFiles wird bei Drag & Drop aufgerufen und gibt die geparsten
-// Einträge als JSON-Array zurück.
 func (a *App) ProcessDroppedFiles(paths []string) []InvoiceEntry {
 	if !a.licensed {
 		return nil
@@ -330,12 +339,10 @@ func (a *App) ExportToExcel(entries []InvoiceEntry) InvoiceResult {
 		maxLen := 0
 		for row := 1; row <= count+1; row++ {
 			cell := fmt.Sprintf("%s%d", col, row)
-			val, err := f.GetCellValue(sheet, cell)
-			if err == nil {
-				runes := len([]rune(val))
-				if runes > maxLen {
-					maxLen = runes
-				}
+			val, _ := f.GetCellValue(sheet, cell)
+			runes := len([]rune(val))
+			if runes > maxLen {
+				maxLen = runes
 			}
 		}
 		f.SetColWidth(sheet, col, col, float64(maxLen)+4)
@@ -355,5 +362,74 @@ func (a *App) ExportToExcel(entries []InvoiceEntry) InvoiceResult {
 		TotalAmount: "invoice_report.xlsx",
 		TaxAmount:   folder,
 		Message:     "Export erfolgreich abgeschlossen.",
+	}
+}
+
+// ExportToDATEV erzeugt eine DATEV-konforme CSV-Datei (EXTF-Format,
+// Trennzeichen Semikolon) im vom Benutzer gewählten Verzeichnis.
+func (a *App) ExportToDATEV(entries []InvoiceEntry) InvoiceResult {
+	if len(entries) == 0 {
+		return InvoiceResult{Success: false, Message: "Keine Einträge zum Exportieren vorhanden."}
+	}
+
+	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Zielverzeichnis für den DATEV-Export auswählen",
+	})
+	if err != nil || folder == "" {
+		return InvoiceResult{Success: false, Message: "Kein Zielverzeichnis ausgewählt."}
+	}
+
+	path := filepath.Join(folder, "datev_export.csv")
+	file, err := os.Create(path)
+	if err != nil {
+		return InvoiceResult{Success: false, Message: "Fehler beim Erstellen der CSV-Datei."}
+	}
+	defer file.Close()
+
+	writer := csv.NewWriter(file)
+	writer.Comma = ';'
+
+	// DATEV EXTF-Header
+	header := []string{
+		"Umsatz", "Soll/Haben", "Konto", "Gegenkonto",
+		"Belegdatum", "Belegfeld 1", "Buchungstext",
+	}
+	if err := writer.Write(header); err != nil {
+		return InvoiceResult{Success: false, Message: "Fehler beim Schreiben des CSV-Headers."}
+	}
+
+	// Standard-Kontennummern (DATEV SKR04)
+	const defaultKonto = "4400"      // Erlöse
+	const defaultGegenkonto = "1000" // Kasse/Bank
+	const defaultBelegdatum = "01.01.2025"
+
+	for _, e := range entries {
+		sollHaben := "H" // Haben = Einnahme
+		row := []string{
+			e.Total,
+			sollHaben,
+			defaultKonto,
+			defaultGegenkonto,
+			defaultBelegdatum,
+			e.Filename,
+			e.Seller,
+		}
+		if err := writer.Write(row); err != nil {
+			writer.Flush()
+			return InvoiceResult{Success: false, Message: "Fehler beim Schreiben einer CSV-Zeile."}
+		}
+	}
+
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return InvoiceResult{Success: false, Message: "Fehler beim Schreiben der CSV-Datei."}
+	}
+
+	return InvoiceResult{
+		Success:     true,
+		SellerName:  fmt.Sprintf("%d Einträge exportiert", len(entries)),
+		TotalAmount: "datev_export.csv",
+		TaxAmount:   folder,
+		Message:     "DATEV-Export erfolgreich abgeschlossen.",
 	}
 }

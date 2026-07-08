@@ -2,6 +2,7 @@ export namespace main {
 	
 	export class InvoiceEntry {
 	    filename: string;
+	    path: string;
 	    seller: string;
 	    net: string;
 	    total: string;
@@ -16,6 +17,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.filename = source["filename"];
+	        this.path = source["path"];
 	        this.seller = source["seller"];
 	        this.net = source["net"];
 	        this.total = source["total"];
