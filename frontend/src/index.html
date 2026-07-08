@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>AurisDocs Pro</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="app-layout">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="logo-icon">▲</div>
+                AurisDocs <span class="accent">Pro</span>
+            </div>
+            <nav class="nav-menu">
+                <div class="nav-item active">📊 Обработка счетов</div>
+                <div class="nav-item">⚙️ Интеграция DATEV</div>
+                <div class="nav-item">📂 Журнал отчетов</div>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="license-badge">✅ Enterprise Лицензия</div>
+                <div class="version">v1.0.0 (Build 842)</div>
+            </div>
+        </aside>
+
+        <main class="main-view">
+            <header class="topbar">
+                <h2>Терминал пакетной обработки</h2>
+                <div class="user-profile">
+                    <span class="status-dot"></span> Готов к работе
+                </div>
+            </header>
+
+            <div id="view-import" class="workspace">
+                <div class="drop-zone" id="drop-zone">
+                    <div class="drop-icon">📄</div>
+                    <h3>Импорт XML (XRechnung / UBL)</h3>
+                    <p>Перетащите документы в эту область для автоматического парсинга</p>
+                    <div class="divider"><span>или</span></div>
+                    <button id="upload-btn" class="cta-button">Обзор директории</button>
+                </div>
+                
+                <div id="result-card" class="result-card hidden">
+                    <div class="result-header">
+                        <span class="result-icon">⚙️</span>
+                        <h3 id="status-msg">Системное сообщение</h3>
+                    </div>
+                    <div class="metrics-grid">
+                        <div class="metric-box">
+                            <span class="label">Статистика парсинга</span>
+                            <span id="res-seller" class="value">-</span>
+                        </div>
+                        <div class="metric-box">
+                            <span class="label">Файл экспорта (CSV)</span>
+                            <span id="res-total" class="value">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-datev" class="workspace placeholder-view hidden">
+                <div class="placeholder-card">
+                    <div class="placeholder-icon">⚙️</div>
+                    <h3>DATEV-Integration</h3>
+                    <p class="placeholder-text">In Entwicklung</p>
+                </div>
+            </div>
+
+            <div id="view-logs" class="workspace placeholder-view hidden">
+                <div class="placeholder-card">
+                    <div class="placeholder-icon">📂</div>
+                    <h3>Berichtsverlauf</h3>
+                    <p class="placeholder-text">In Entwicklung</p>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="./main.js"></script>
+</body>
+</html>
