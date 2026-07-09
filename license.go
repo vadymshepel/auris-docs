@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -12,40 +13,35 @@ const licenseSecret = "AurisDocs-Core-2026-SecureSalt!@#"
 // licenseSeed – fest codierter Seed, der mit dem Keygen übereinstimmen muss.
 const licenseSeed = "AurisDocs_Enterprise_Valid"
 
-const appDataFolder = "AurisDocs"
-const licenseFile = "license.dat"
-
-// getLicensePath liefert den vollständigen Pfad zur Lizenzdatei unter %APPDATA%.
-func getLicensePath() (string, error) {
-	appData := os.Getenv("APPDATA")
-	if appData == "" {
-		// Fallback für Nicht-Windows-Systeme
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		appData = filepath.Join(home, ".config")
+// getLicenseFilePath liefert den vollständigen Pfad zur Lizenzdatei
+// unter dem systemeigenen Konfigurationsverzeichnis (AppData/Roaming auf Windows).
+// Erstellt die AurisDocs-Verzeichnisstruktur, falls sie noch nicht existiert.
+func getLicenseFilePath() (string, error) {
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("Konfigurationsverzeichnis nicht ermittelbar: %w", err)
 	}
-	dir := filepath.Join(appData, appDataFolder)
-	return filepath.Join(dir, licenseFile), nil
+	dir := filepath.Join(cfgDir, "AurisDocs")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		fmt.Fprintf(os.Stderr, "Fehler beim Erstellen des Konfigurationsordners %s: %v\n", dir, err)
+		return "", fmt.Errorf("Konfigurationsordner konnte nicht erstellt werden: %w", err)
+	}
+	return filepath.Join(dir, "license.dat"), nil
 }
 
-// saveLicense speichert den Lizenzschlüssel in %APPDATA%/AurisDocs/license.dat.
+// saveLicense speichert den Lizenzschlüssel persistent in der Lizenzdatei.
 func saveLicense(key string) error {
-	path, err := getLicensePath()
+	path, err := getLicenseFilePath()
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
 	return os.WriteFile(path, []byte(key), 0600)
 }
 
-// loadLicense liest den Lizenzschlüssel aus %APPDATA%/AurisDocs/license.dat.
+// loadLicense liest den Lizenzschlüssel aus der persistenten Lizenzdatei.
 // Gibt den gelesenen Schlüssel und true zurück, oder "" und false bei Fehler.
 func loadLicense() (string, bool) {
-	path, err := getLicensePath()
+	path, err := getLicenseFilePath()
 	if err != nil {
 		return "", false
 	}
