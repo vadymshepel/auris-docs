@@ -370,7 +370,7 @@ go run ./cmd/keygen "AurisDocs GmbH" | Out-File -FilePath license.key -NoNewline
 | Role | Name | Contact |
 | --- | --- | --- |
 | **Developer** | Vadym Shepel | [GitHub](https://github.com/vadymshepel) |
-| **Email** | vadyms0102@gmail.com | |
+| **Email** | [vadyms0102@gmail.com](mailto:vadyms0102@gmail.com) | |
 
 ---
 
