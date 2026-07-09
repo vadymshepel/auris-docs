@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/xml"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"math"
 	"os"
@@ -15,6 +18,7 @@ import (
 	"github.com/jung-kurt/gofpdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	qrcode "github.com/skip2/go-qrcode"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"github.com/xuri/excelize/v2"
 )
@@ -425,7 +429,71 @@ type InvoiceItem struct {
 	TotalPrice  string `json:"totalPrice"`
 }
 
-// GenerateInvoicePDF erzeugt eine DIN 5008-konforme PDF-Rechnung und gibt den Dateipfad zurück.
+// generateGiroCode erzeugt einen EPC-QR-Code (GiroCode) als PNG-Bilddaten.
+// Format: EPC 001, UTF-8, Medium error correction.
+func generateGiroCode(data InvoiceData) ([]byte, error) {
+	// EPC-QR-Code nach European Payments Council Standard (Version 001)
+	// Jede Zeile endet mit LF (\n), keine Leerzeichen am Zeilenende.
+	epc := "BCD\n"                                                                   // Service Tag
+	epc += "001\n"                                                                   // Version
+	epc += "1\n"                                                                     // Character set: 1 = UTF-8
+	epc += "SCT\n"                                                                   // Identification: SEPA Credit Transfer
+	epc += data.BIC + "\n"                                                           // BIC
+	epc += data.SenderName + "\n"                                                    // Name des Zahlungsempfängers
+	epc += cleanIBAN(data.IBAN) + "\n"                                               // IBAN
+	epc += "EUR" + formatEPCAmount(data.GrossTotal) + "\n"                           // Betrag
+	epc += "\n"                                                                      // Purpose (4-zeichen Code, optional)
+	epc += "\n"                                                                      // Structured remittance (ISO 11649, optional)
+	epc += fmt.Sprintf("Rechnung %s %s", data.InvoiceNumber, data.SenderName) + "\n" // Unstructured remittance
+	epc += "\n"                                                                      // Hinweis (optional)
+
+	qr, err := qrcode.New(epc, qrcode.Medium)
+	if err != nil {
+		return nil, fmt.Errorf("QR-Code-Erzeugung fehlgeschlagen: %w", err)
+	}
+
+	var buf bytes.Buffer
+	img := qr.Image(256)
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, fmt.Errorf("PNG-Kodierung fehlgeschlagen: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// cleanIBAN entfernt Leerzeichen aus der IBAN.
+func cleanIBAN(iban string) string {
+	return strings.ReplaceAll(iban, " ", "")
+}
+
+// formatEPCAmount formatiert einen Euro-Betrag für EPC (z.B. "1234.56" -> "EUR1234.56").
+// Der volle Aufruf ist bereits in der EPC-Zeichenkette enthalten; diese Funktion
+// gibt nur den Betragsteil ohne "EUR"-Präfix zurück.
+func formatEPCAmount(amount string) string {
+	// Entferne eventuelle Leerzeichen und €-Zeichen
+	s := strings.TrimSpace(amount)
+	s = strings.ReplaceAll(s, "€", "")
+	s = strings.ReplaceAll(s, "EUR", "")
+	s = strings.ReplaceAll(s, " ", "")
+	s = strings.ReplaceAll(s, ",", ".")
+	// Stelle sicher, dass genau zwei Nachkommastellen vorhanden sind
+	if !strings.Contains(s, ".") {
+		s += ".00"
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) == 2 && len(parts[1]) > 2 {
+		parts[1] = parts[1][:2]
+	}
+	if len(parts) == 2 && len(parts[1]) == 1 {
+		parts[1] = parts[1] + "0"
+	}
+	if len(parts) >= 2 {
+		s = parts[0] + "." + parts[1]
+	}
+	return s
+}
+
+// GenerateInvoicePDF erzeugt eine DIN 5008-konforme PDF-Rechnung mit
+// integriertem EPC-QR-Code (GiroCode) und gibt den Dateipfad zurück.
 func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
 	if !a.licensed {
 		return "", fmt.Errorf("Lizenz erforderlich")
@@ -442,6 +510,29 @@ func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
 	if err != nil || savePath == "" {
 		return "", fmt.Errorf("kein Speicherort ausgewählt")
 	}
+
+	// GiroCode QR-Code generieren
+	qrPNG, err := generateGiroCode(data)
+	if err != nil {
+		return "", fmt.Errorf("QR-Code-Generierung fehlgeschlagen: %w", err)
+	}
+	qrReader := bytes.NewReader(qrPNG)
+	qrImg, _, err := image.Decode(qrReader)
+	if err != nil {
+		return "", fmt.Errorf("QR-Bild-Dekodierung fehlgeschlagen: %w", err)
+	}
+	// Schreibe QR als temporäre PNG-Datei für gofpdf.ImageOptions
+	qrTmpFile, err := os.CreateTemp("", "girocode-*.png")
+	if err != nil {
+		return "", fmt.Errorf("Temporäre QR-Datei kann nicht erstellt werden: %w", err)
+	}
+	qrTmpPath := qrTmpFile.Name()
+	defer os.Remove(qrTmpPath)
+	if err := png.Encode(qrTmpFile, qrImg); err != nil {
+		qrTmpFile.Close()
+		return "", fmt.Errorf("QR-PNG-Kodierung fehlgeschlagen: %w", err)
+	}
+	qrTmpFile.Close()
 
 	// DIN-A4, Einheit mm
 	pdf := gofpdf.New("P", "mm", "A4", "")
@@ -468,7 +559,6 @@ func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
 		}
 	}
 	if !logoFound {
-		// Text-Fallback
 		pdf.SetFont("Helvetica", "B", 16)
 		pdf.SetTextColor(101, 163, 13)
 		pdf.SetXY(130, 20)
@@ -578,8 +668,8 @@ func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
 	pdf.CellFormat(30, 7, data.GrossTotal+" EUR", "", 0, "R", false, 0, "")
 	pdf.SetTextColor(30, 41, 59)
 
-	// === Bankverbindung + Rechtliches (unten) ===
-	footerY := 255.0
+	// === Bankverbindung + GiroCode (unten links) ===
+	footerY := 245.0
 	pdf.SetFont("Helvetica", "B", 8)
 	pdf.SetXY(leftMargin, footerY)
 	pdf.Cell(60, 4, "Bankverbindung:")
@@ -589,13 +679,21 @@ func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
 	pdf.SetXY(leftMargin, footerY+10)
 	pdf.Cell(80, 4, "BIC:  "+data.BIC)
 
+	// GiroCode QR rechts unten im Footerbereich
+	pdf.ImageOptions(qrTmpPath, 145, footerY-2, 38, 38, false, gofpdf.ImageOptions{ImageType: "PNG"}, 0, "")
+	pdf.SetFont("Helvetica", "", 6)
+	pdf.SetXY(145, footerY+37)
+	pdf.SetTextColor(100, 116, 139)
+	pdf.CellFormat(38, 3, "GiroCode (EPC-QR)", "", 0, "C", false, 0, "")
+
+	// === Rechtliches (unterster Bereich) ===
 	pdf.SetFont("Helvetica", "", 7)
-	pdf.SetXY(leftMargin, footerY+18)
+	pdf.SetXY(leftMargin, footerY+22)
 	pdf.SetTextColor(100, 116, 139)
 	pdf.Cell(0, 4, data.SenderName+" | "+data.SenderStreet+" | "+data.SenderCity)
-	pdf.SetXY(leftMargin, footerY+22)
-	pdf.Cell(0, 4, "HRB: "+data.HRB+" | USt-IdNr: "+data.UStID)
 	pdf.SetXY(leftMargin, footerY+26)
+	pdf.Cell(0, 4, "HRB: "+data.HRB+" | USt-IdNr: "+data.UStID)
+	pdf.SetXY(leftMargin, footerY+30)
 	pdf.Cell(0, 4, "Geschäftsführer: AurisDocs GmbH | Gerichtsstand: Berlin")
 
 	// PDF speichern
