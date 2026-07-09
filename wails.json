@@ -1,10 +1,9 @@
 {
-  "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "AurisDocs",
   "outputfilename": "AurisDocs.exe",
   "frontend:dir": "frontend",
   "author": {
-    "name": "CheapRadiation",
-    "email": "62361813+cheapradiation@users.noreply.github.com"
+    "name": "Vadym Shepel",
+    "email": "vadyms0102@gmail.com"
   }
 }
