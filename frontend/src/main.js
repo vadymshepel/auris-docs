@@ -42,9 +42,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const dropZone = document.getElementById('drop-zone');
     const dataSection = document.getElementById('data-section');
     const dataCount = document.getElementById('data-count');
+    const selectedCount = document.getElementById('selected-count');
     const tbody = document.getElementById('invoice-tbody');
     const tableEmpty = document.getElementById('table-empty');
     const exportBtn = document.getElementById('export-btn');
+    const exportSelectedBtn = document.getElementById('btn-export-selected');
+    const resetStatusBtn = document.getElementById('btn-reset-status');
+    const checkAll = document.getElementById('check-all');
+
+    // Filter inputs
+    const filterFilename = document.getElementById('filter-filename');
+    const filterSeller = document.getElementById('filter-seller');
+
+    // Quick-Action Buttons
+    const btnAngebot = document.getElementById('btn-angebot-erstellen');
+    const btnRechnung = document.getElementById('btn-rechnung-erstellen');
+    const btnAusgabe = document.getElementById('btn-ausgabe-erfassen');
 
     // KPI Widgets
     const kpiCount = document.getElementById('kpi-count');
@@ -56,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalCloseBtn = document.getElementById('modal-close-btn');
     const modalSaveBtn = document.getElementById('modal-save-btn');
     const modalCancelBtn = document.getElementById('modal-cancel-btn');
+    const modalPdfPreviewBtn = document.getElementById('modal-pdf-preview-btn');
     const editFilename = document.getElementById('edit-filename');
     const editSeller = document.getElementById('edit-seller');
     const editTotal = document.getElementById('edit-total');
@@ -69,6 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- State ---
     let invoices = [];
     let editingIndex = -1;
+    let selectedIndices = new Set();
 
     // --- Tab Navigation (2 Tabs: 0=Import, 1=DATEV) ---
     const navItems = document.querySelectorAll('.nav-item');
@@ -86,6 +101,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     navItems.forEach((item, index) => {
         item.addEventListener('click', () => switchTab(index));
+    });
+
+    // --- Quick-Action Handlers (Placeholder — erweiterbar) ---
+    btnAngebot.addEventListener('click', () => {
+        console.log('Aktion: Angebot erstellen');
+    });
+    btnRechnung.addEventListener('click', () => {
+        console.log('Aktion: Rechnung erstellen');
+    });
+    btnAusgabe.addEventListener('click', () => {
+        console.log('Aktion: Ausgabe erfassen');
     });
 
     // --- KPI Berechnung ---
@@ -113,39 +139,161 @@ document.addEventListener('DOMContentLoaded', () => {
         }) + ' \u20AC';
     }
 
+    // --- E-Rechnung detection ---
+    function isERechnung(inv) {
+        if (inv.format === 'UBL' || inv.format === 'CII') {
+            return true;
+        }
+        const name = (inv.filename || '').toLowerCase();
+        return name.includes('ubl') || name.includes('xrechnung') || name.includes('zugferd');
+    }
+
+    // --- Status badge helpers ---
+    function formatBadge(inv) {
+        if (isERechnung(inv)) {
+            return '<span class="badge badge-erechnung">E-Rechnung</span>';
+        }
+        return '';
+    }
+
     function statusBadge(inv) {
-        if (inv.warn) {
+        if (inv.status === 'FEHLER') {
+            return '<span class="badge badge-error">FEHLER</span>';
+        }
+        if (inv.warn || inv.status === 'WARN') {
             return '<span class="badge badge-warn">WARN</span>';
         }
         return '<span class="badge badge-ok">Gepr\u00FCft</span>';
     }
 
+    // --- Filter Logic ---
+    function getFilteredInvoices() {
+        const fName = (filterFilename.value || '').toLowerCase().trim();
+        const fSeller = (filterSeller.value || '').toLowerCase().trim();
+
+        if (!fName && !fSeller) return invoices;
+
+        return invoices.filter(inv => {
+            const nameMatch = !fName || (inv.filename || '').toLowerCase().includes(fName);
+            const sellerMatch = !fSeller || (inv.seller || '').toLowerCase().includes(fSeller);
+            return nameMatch && sellerMatch;
+        });
+    }
+
+    // --- Selection helpers ---
+    function updateSelectionUI() {
+        const filtered = getFilteredInvoices();
+        const count = selectedIndices.size;
+        const total = filtered.length;
+
+        if (count > 0) {
+            selectedCount.textContent = '\u2014 ' + count + ' ausgew\u00E4hlt';
+            selectedCount.classList.remove('hidden');
+            exportSelectedBtn.disabled = false;
+            resetStatusBtn.disabled = false;
+        } else {
+            selectedCount.classList.add('hidden');
+            exportSelectedBtn.disabled = true;
+            resetStatusBtn.disabled = true;
+        }
+
+        // Update check-all state
+        if (total === 0) {
+            checkAll.checked = false;
+            checkAll.indeterminate = false;
+        } else if (count === total) {
+            checkAll.checked = true;
+            checkAll.indeterminate = false;
+        } else if (count > 0) {
+            checkAll.checked = false;
+            checkAll.indeterminate = true;
+        } else {
+            checkAll.checked = false;
+            checkAll.indeterminate = false;
+        }
+    }
+
+    checkAll.addEventListener('change', () => {
+        const checked = checkAll.checked;
+        const filtered = getFilteredInvoices();
+        if (checked) {
+            filtered.forEach(inv => selectedIndices.add(invoices.indexOf(inv)));
+        } else {
+            filtered.forEach(inv => selectedIndices.delete(invoices.indexOf(inv)));
+        }
+        renderTable();
+    });
+
     // --- Table Rendering ---
     function renderTable() {
         tbody.innerHTML = '';
+        const filtered = getFilteredInvoices();
+
         if (invoices.length === 0) {
             tableEmpty.classList.remove('hidden');
             dataCount.textContent = '0 Eintr\u00E4ge geladen';
+            updateSelectionUI();
             return;
         }
-        tableEmpty.classList.add('hidden');
-        dataCount.textContent = invoices.length + ' Eintr\u00E4ge geladen';
 
-        invoices.forEach((inv, idx) => {
+        tableEmpty.classList.add('hidden');
+
+        if (filtered.length === 0 && invoices.length > 0) {
+            dataCount.textContent = '0 von ' + invoices.length + ' Eintr\u00E4gen (gefiltert)';
+        } else if (filtered.length === invoices.length) {
+            dataCount.textContent = invoices.length + ' Eintr\u00E4ge geladen';
+        } else {
+            dataCount.textContent = filtered.length + ' von ' + invoices.length + ' Eintr\u00E4gen (gefiltert)';
+        }
+
+        filtered.forEach((inv) => {
+            const originalIdx = invoices.indexOf(inv);
             const tr = document.createElement('tr');
-            if (inv.warn) tr.classList.add('row-warn');
+            tr.dataset.index = originalIdx;
+
+            if (selectedIndices.has(originalIdx)) {
+                tr.classList.add('selected');
+            }
+            if (inv.status === 'FEHLER') {
+                tr.classList.add('row-error');
+            } else if (inv.warn || inv.status === 'WARN') {
+                tr.classList.add('row-warn');
+            }
+
+            const checkedAttr = selectedIndices.has(originalIdx) ? ' checked' : '';
 
             tr.innerHTML = `
-                <td>${escapeText(inv.filename)}</td>
-                <td>${escapeText(inv.seller)}</td>
-                <td>${escapeText(inv.total)}</td>
-                <td>${escapeText(inv.tax)}</td>
-                <td>${statusBadge(inv)}</td>
+                <td class="col-check"><input type="checkbox" class="row-checkbox" data-index="${originalIdx}"${checkedAttr}></td>
+                <td class="col-filename">${escapeText(inv.filename)}</td>
+                <td class="col-seller">${escapeText(inv.seller)}</td>
+                <td class="col-format">${formatBadge(inv)}</td>
+                <td class="col-num">${escapeText(inv.total)}</td>
+                <td class="col-num">${escapeText(inv.tax)}</td>
+                <td class="col-status">${statusBadge(inv)}</td>
             `;
 
-            tr.addEventListener('click', () => openEditor(idx));
+            // Click on row opens editor (but not on checkbox)
+            tr.addEventListener('click', (e) => {
+                if (e.target.tagName === 'INPUT' && e.target.type === 'checkbox') return;
+                openEditor(originalIdx);
+            });
+
+            // Checkbox handler
+            const cb = tr.querySelector('.row-checkbox');
+            cb.addEventListener('change', (e) => {
+                e.stopPropagation();
+                if (cb.checked) {
+                    selectedIndices.add(originalIdx);
+                } else {
+                    selectedIndices.delete(originalIdx);
+                }
+                renderTable();
+            });
+
             tbody.appendChild(tr);
         });
+
+        updateSelectionUI();
     }
 
     function escapeText(str) {
@@ -154,6 +302,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return div.innerHTML;
     }
 
+    // --- Filter event handlers (live filtering) ---
+    filterFilename.addEventListener('input', () => {
+        selectedIndices.clear();
+        renderTable();
+    });
+    filterSeller.addEventListener('input', () => {
+        selectedIndices.clear();
+        renderTable();
+    });
+
     // --- Data Loading ---
     function loadInvoices(entries) {
         if (!entries || entries.length === 0) {
@@ -161,6 +319,9 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             invoices = entries;
         }
+        selectedIndices.clear();
+        filterFilename.value = '';
+        filterSeller.value = '';
         dropZone.classList.add('hidden');
         dataSection.classList.remove('hidden');
         updateKPIs();
@@ -219,11 +380,85 @@ document.addEventListener('DOMContentLoaded', () => {
     modalCancelBtn.addEventListener('click', closeEditor);
     modalSaveBtn.addEventListener('click', saveEditor);
 
+    // PDF Vorschau Button
+    modalPdfPreviewBtn.addEventListener('click', async () => {
+        if (editingIndex < 0) return;
+        const inv = invoices[editingIndex];
+
+        // Beispiel-Rechnungsdaten aus dem geladenen InvoiceEntry aufbauen
+        const invoiceData = {
+            invoiceNumber: inv.filename.replace(/\.(xml|pdf)$/i, ''),
+            invoiceDate: new Date().toLocaleDateString('de-DE'),
+            dueDate: new Date(Date.now() + 30 * 86400000).toLocaleDateString('de-DE'),
+            senderName: 'AurisDocs GmbH',
+            senderStreet: 'Musterstr. 1',
+            senderCity: '10115 Berlin',
+            senderPhone: '+49 30 1234567',
+            senderEmail: 'info@aurisdocs.de',
+            recipientName: inv.seller,
+            recipientAddr: 'Adresse aus XML',
+            items: [
+                {
+                    description: 'Rechnungsposition (aus XML)',
+                    quantity: '1',
+                    unitPrice: inv.total,
+                    totalPrice: inv.total
+                }
+            ],
+            netTotal: inv.net,
+            taxRate: '19',
+            taxAmount: inv.tax,
+            grossTotal: inv.total,
+            iban: 'DE89 3704 0044 0532 0130 00',
+            bic: 'COBADEFFXXX',
+            hrb: 'HRB 123456',
+            ustId: 'DE123456789'
+        };
+
+        try {
+            const savedPath = await window.go.main.App.GenerateInvoicePDF(invoiceData);
+            if (savedPath) {
+                // PDF im System-Viewer öffnen
+                window.runtime.BrowserOpenURL('file:///' + savedPath.replace(/\\/g, '/'));
+            }
+        } catch (err) {
+            console.error('Fehler bei PDF-Erstellung:', err);
+        }
+    });
+
     editorModal.addEventListener('click', (e) => {
         if (e.target === editorModal) closeEditor();
     });
 
-    // --- Excel Export ---
+    // --- Export Selected ---
+    exportSelectedBtn.addEventListener('click', async () => {
+        if (selectedIndices.size === 0) return;
+        const selected = invoices.filter((_, idx) => selectedIndices.has(idx));
+        try {
+            const result = await window.go.main.App.ExportToExcel(selected);
+            if (result.success) {
+                dataCount.textContent = result.sellerName + ' \u2014 ' + result.message;
+            } else {
+                dataCount.textContent = result.message;
+            }
+        } catch (err) {
+            console.error("Fehler beim Export:", err);
+        }
+    });
+
+    // --- Status zurücksetzen ---
+    resetStatusBtn.addEventListener('click', () => {
+        if (selectedIndices.size === 0) return;
+        selectedIndices.forEach(idx => {
+            invoices[idx].warn = false;
+            invoices[idx].status = 'OK';
+        });
+        selectedIndices.clear();
+        updateKPIs();
+        renderTable();
+    });
+
+    // --- Excel Export (Alle) ---
     exportBtn.addEventListener('click', async () => {
         if (invoices.length === 0) return;
         try {
@@ -264,9 +499,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const resetBtn = document.getElementById('reset-btn');
     resetBtn.addEventListener('click', () => {
         invoices = [];
+        selectedIndices.clear();
         editingIndex = -1;
+        filterFilename.value = '';
+        filterSeller.value = '';
         tbody.innerHTML = '';
         dataCount.textContent = '0 Eintr\u00E4ge geladen';
+        selectedCount.classList.add('hidden');
         tableEmpty.classList.remove('hidden');
         dropZone.classList.remove('hidden');
         dataSection.classList.add('hidden');

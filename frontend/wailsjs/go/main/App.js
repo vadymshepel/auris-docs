@@ -10,6 +10,10 @@ export function ExportToExcel(arg1) {
   return window['go']['main']['App']['ExportToExcel'](arg1);
 }
 
+export function GenerateInvoicePDF(arg1) {
+  return window['go']['main']['App']['GenerateInvoicePDF'](arg1);
+}
+
 export function GetRawInvoiceContent(arg1) {
   return window['go']['main']['App']['GetRawInvoiceContent'](arg1);
 }

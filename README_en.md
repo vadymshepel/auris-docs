@@ -34,38 +34,38 @@
 ## Architecture
 
 ```text
-┌────────────────────────────────────────────────────────────┐
-│                        AurisDocs                           │
-├────────────────────────────────────────────────────────────┤
-│  Frontend (Vanilla JS + Vite)                              │
-│  ┌─────────────┐  ┌─────────────────┐  ┌────────────────┐  │
-│  │ index.html  │  │      main.js    │  │   style.css    │  │
-│  │ (UI Layout) │  │(Event Handling) │  │   (Cartoon     │  │
-│  │             │  │ + Wails Bridge) │  │   Brutalist)   │  │
-│  └─────────────┘  └─────────────────┘  └────────────────┘  │
-├────────────────────────────────────────────────────────────┤
-│  Wails Runtime (v2.12.0)                                   │
-│  ┌────────────────────────────────────────────────────┐    │
-│  │  Bindings • Events • Dialogs • WebView2            │    │
-│  └────────────────────────────────────────────────────┘    │
-├────────────────────────────────────────────────────────────┤
-│  Go Backend                                                │
-│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌───────────┐     │
-│  │ main.go  │ │ app.go   │ │license.go │ │ keygen/   │     │
-│  │ (Entry)  │ │ (Logic)  │ │(License)  │ │ main.go   │     │
-│  └──────────┘ └──────────┘ └───────────┘ └───────────┘     │
-│  ┌────────────────────────────────────────────────────┐    │
-│  │  excelize/v2  │  encoding/xml  │  crypto/sha256    │    │
-│  └────────────────────────────────────────────────────┘    │
-└────────────────────────────────────────────────────────────┘
++------------------------------------------------------------+
+|                        AurisDocs                           |
++------------------------------------------------------------+
+|  Frontend (Vanilla JS + Vite)                              |
+|  +-------------+  +-----------------+  +----------------+  |
+|  | index.html  |  |      main.js    |  |   style.css    |  |
+|  | (UI Layout) |  |(Event Handling) |  | (Enterprise    |  |
+|  |             |  | + Wails Bridge) |  |  Light Theme)  |  |
+|  +-------------+  +-----------------+  +----------------+  |
++------------------------------------------------------------+
+|  Wails Runtime (v2.12.0)                                   |
+|  +----------------------------------------------------+    |
+|  |  Bindings / Events / Dialogs / WebView2            |    |
+|  +----------------------------------------------------+    |
++------------------------------------------------------------+
+|  Go Backend                                                |
+|  +----------+ +----------+ +-----------+ +-----------+     |
+|  | main.go  | | app.go   | |license.go | | keygen/   |     |
+|  | (Entry)  | | (Logic)  | |(License)  | | main.go   |     |
+|  +----------+ +----------+ +-----------+ +-----------+     |
+|  +----------------------------------------------------+    |
+|  |  excelize/v2  |  encoding/xml  |  crypto/sha256    |    |
+|  +----------------------------------------------------+    |
++------------------------------------------------------------+
 ```
 
 The application follows the **Wails app model**: a Go backend core communicating with a vanilla JavaScript frontend layer via Wails bindings. **No** heavyweight frontend framework is used — all UI logic resides in native JavaScript, bundled with Vite.
 
 ### Communication Flow
 
-1. **Frontend → Backend:** Calls via the auto-generated Wails bindings (`window.go.main.App.ProcessFolder()`)
-2. **Backend → Frontend:** Returns structured Go `struct` values serialized to JSON
+1. **Frontend -> Backend:** Calls via the auto-generated Wails bindings (`window.go.main.App.ProcessFolder()`)
+2. **Backend -> Frontend:** Returns structured Go `struct` values serialized to JSON
 3. **System Dialogs:** Folder selection and file drops are handled through the Wails runtime API
 
 ---
@@ -80,7 +80,10 @@ The application follows the **Wails app model**: a Go backend core communicating
 | **UBL Parsing** | Universal Business Language (XRechnung 1.x) |
 | **PDF Extraction** | Extracts embedded XML from PDFs (ZUGFeRD / Factur-X) |
 | **Raw XML Viewer** | Source XML displayed in a modal with monospace font and scrollable area |
-| **Arithmetic Check** | Net + Tax = Gross (tolerance < €0.01) |
+| **Arithmetic Check** | Net + Tax = Gross (tolerance < EUR 0.01) |
+| **E-Invoice Detection** | Visual badges for CII and UBL formats (E-Rechnung) |
+| **Dashboard Quick-Actions** | Direct access to "Angebot erstellen", "Rechnung erstellen", "Ausgabe erfassen" |
+| **GoBD Compliance** | "GoBD gepruft" and "Made in Germany" compliance badges |
 | **Excel Export** | `.xlsx` with formatted header row, auto-filter, and column width auto-fit |
 | **DATEV Export** | DATEV-compliant EXTF-CSV (semicolon-delimited) using the SKR04 chart of accounts |
 | **License Validation** | SHA-256-based verification at startup |
@@ -94,7 +97,7 @@ The application follows the **Wails app model**: a Go backend core communicating
 
 The `parseAnyXRechnung()` function in [`app.go`](./app.go) implements a two-stage fallback mechanism:
 
-#### 1. CII (Cross-Industry Invoice) – `CrossIndustryInvoice`
+#### 1. CII (Cross-Industry Invoice)
 
 ```xml
 <CrossIndustryInvoice>
@@ -124,7 +127,7 @@ The `parseAnyXRechnung()` function in [`app.go`](./app.go) implements a two-stag
 | Gross Amount | `GrandTotalAmount` | C |
 | Tax Amount | `TaxTotalAmount` | D |
 
-#### 2. UBL (Universal Business Language) – `UBLInvoice`
+#### 2. UBL (Universal Business Language)
 
 ```xml
 <Invoice>
@@ -159,10 +162,10 @@ The `parseAnyXRechnung()` function in [`app.go`](./app.go) implements a two-stag
 The `amountsMatch()` function checks the equation:
 
 ```text
-| (Net + Tax) − Gross | < 0.009 €
+| (Net + Tax) - Gross | < 0.009 EUR
 ```
 
-- **Tolerance:** €0.009 — stricter than the required €0.01 threshold
+- **Tolerance:** EUR 0.009 — stricter than the required EUR 0.01 threshold
 - **Not auditable:** If an XML document lacks a net amount field (e.g., older UBL documents without `TaxExclusiveAmount`), the check is skipped and the document is treated as correct
 - **Discrepancy detected:** The corresponding Excel row receives the status `WARN` and an **orange** background
 
@@ -182,7 +185,7 @@ The export uses the [`github.com/xuri/excelize/v2`](https://github.com/xuri/exce
 | Column | Header | Content |
 | --- | --- | --- |
 | A | Dateiname | Source filename (XML / PDF) |
-| B | Verkäufer (Seller) | Name of the invoicing party |
+| B | Verkaufer (Seller) | Name of the invoicing party |
 | C | Bruttobetrag (EUR) | Gross total amount |
 | D | MwSt. (EUR) | VAT amount |
 | E | Status | `WARN` if discrepancy, otherwise `OK` |
@@ -223,7 +226,7 @@ The application uses a file-based license model, implemented in [`license.go`](.
 ### How It Works
 
 ```text
-SHA-256(Company Name + Secret Salt) → Hex String
+SHA-256(Company Name + Secret Salt) -> Hex String
 ```
 
 - **Company Name:** `"AurisDocs GmbH"` (hardcoded)
@@ -244,27 +247,27 @@ SHA-256(Company Name + Secret Salt) → Hex String
 
 ```text
 auris-docs/
-├── main.go                     # Wails entry point, window configuration
-├── app.go                      # Business logic: XML parsing, Excel/DATEV export
-├── license.go                  # License validation (SHA-256)
-├── go.mod / go.sum             # Go module definition
-├── wails.json                  # Wails project configuration
-├── cmd/
-│   └── keygen/
-│       └── main.go             # Standalone license key generator
-├── frontend/
-│   ├── package.json            # Vite dependencies
-│   └── src/
-│       ├── index.html          # HTML skeleton (user interface)
-│       ├── main.js             # Frontend logic, event handlers
-│       ├── style.css           # Cartoon Brutalist design
-│       └── assets/             # Fonts, images, icons
-├── build/
-│   ├── appicon.png             # Application icon
-│   ├── windows/                # Windows-specific build artifacts
-│   └── bin/
-│       └── AurisDocs.exe       # Compiled application
-└── README.md                   # This documentation (German)
++-- main.go                     # Wails entry point, window configuration
++-- app.go                      # Business logic: XML parsing, Excel/DATEV export
++-- license.go                  # License validation (SHA-256)
++-- go.mod / go.sum             # Go module definition
++-- wails.json                  # Wails project configuration
++-- cmd/
+|   +-- keygen/
+|       +-- main.go             # Standalone license key generator
++-- frontend/
+|   +-- package.json            # Vite dependencies
+|   +-- src/
+|       +-- index.html          # HTML skeleton (user interface)
+|       +-- main.js             # Frontend logic, event handlers
+|       +-- style.css           # Enterprise Light Theme
+|       +-- assets/             # Fonts, images, icons
++-- build/
+|   +-- appicon.png             # Application icon
+|   +-- windows/                # Windows-specific build artifacts
+|   +-- bin/
+|       +-- AurisDocs.exe       # Compiled application
++-- README.md                   # This documentation (German)
 ```
 
 ---
@@ -275,9 +278,9 @@ auris-docs/
 
 | Component | Version | Installation |
 | --- | --- | --- |
-| **Go** | ≥ 1.23 | [go.dev/dl](https://go.dev/dl/) |
-| **Node.js** | ≥ 18 | [nodejs.org](https://nodejs.org/) |
-| **Wails CLI** | ≥ 2.12 | `go install github.com/wailsapp/wails/v2/cmd/wails@latest` |
+| **Go** | >= 1.23 | [go.dev/dl](https://go.dev/dl/) |
+| **Node.js** | >= 18 | [nodejs.org](https://nodejs.org/) |
+| **Wails CLI** | >= 2.12 | `go install github.com/wailsapp/wails/v2/cmd/wails@latest` |
 | **WebView2** | – | Pre-installed on Windows 11 |
 
 > **Note:** For production builds on Windows, the WebView2 Runtime is embedded automatically.
@@ -351,7 +354,7 @@ go run ./cmd/keygen "AurisDocs GmbH" | Out-File -FilePath license.key -NoNewline
 | **PDF Library** | pdfcpu | 0.13.0 |
 | **Frontend Bundler** | Vite | 3.x |
 | **UI** | Vanilla JavaScript | – |
-| **CSS Approach** | Cartoon Brutalist | – |
+| **CSS Approach** | Enterprise Light Theme | – |
 | **XML Parsing** | `encoding/xml` (standard library) | – |
 | **Cryptography** | `crypto/sha256` (standard library) | – |
 | **Target Platform** | Windows (amd64) | – |

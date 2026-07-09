@@ -6,6 +6,8 @@ export function ExportToDATEV(arg1:Array<main.InvoiceEntry>):Promise<main.Invoic
 
 export function ExportToExcel(arg1:Array<main.InvoiceEntry>):Promise<main.InvoiceResult>;
 
+export function GenerateInvoicePDF(arg1:main.InvoiceData):Promise<string>;
+
 export function GetRawInvoiceContent(arg1:string):Promise<string>;
 
 export function IsLicensed():Promise<boolean>;

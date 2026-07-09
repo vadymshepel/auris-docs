@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jung-kurt/gofpdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -65,6 +66,7 @@ type InvoiceEntry struct {
 	Tax      string `json:"tax"`
 	Status   string `json:"status"`
 	Warn     bool   `json:"warn"`
+	Format   string `json:"format"`
 }
 
 // InvoiceResult beschreibt die Antwort auf einen Export-Vorgang.
@@ -126,6 +128,7 @@ func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
 			Total:  s.GrandTotalAmount,
 			Tax:    s.TaxTotalAmount,
 			Status: "OK",
+			Format: "CII",
 		}
 		if entry.Net != "" && !amountsMatch(entry.Net, entry.Tax, entry.Total) {
 			entry.Status = "WARN"
@@ -146,6 +149,7 @@ func parseAnyXRechnung(fileData []byte) (InvoiceEntry, bool) {
 			Total:  ubl.LegalMonetaryTotal.TaxInclusiveAmount,
 			Tax:    taxAmt,
 			Status: "OK",
+			Format: "UBL",
 		}
 		if entry.Net != "" && !amountsMatch(entry.Net, entry.Tax, entry.Total) {
 			entry.Status = "WARN"
@@ -388,6 +392,219 @@ func (a *App) ExportToExcel(entries []InvoiceEntry) InvoiceResult {
 		TaxAmount:   folder,
 		Message:     "Export erfolgreich abgeschlossen.",
 	}
+}
+
+// InvoiceData enthält alle Daten für die PDF-Rechnungserstellung.
+type InvoiceData struct {
+	InvoiceNumber string        `json:"invoiceNumber"`
+	InvoiceDate   string        `json:"invoiceDate"`
+	DueDate       string        `json:"dueDate"`
+	SenderName    string        `json:"senderName"`
+	SenderStreet  string        `json:"senderStreet"`
+	SenderCity    string        `json:"senderCity"`
+	SenderPhone   string        `json:"senderPhone"`
+	SenderEmail   string        `json:"senderEmail"`
+	RecipientName string        `json:"recipientName"`
+	RecipientAddr string        `json:"recipientAddr"`
+	Items         []InvoiceItem `json:"items"`
+	NetTotal      string        `json:"netTotal"`
+	TaxRate       string        `json:"taxRate"`
+	TaxAmount     string        `json:"taxAmount"`
+	GrossTotal    string        `json:"grossTotal"`
+	IBAN          string        `json:"iban"`
+	BIC           string        `json:"bic"`
+	HRB           string        `json:"hrb"`
+	UStID         string        `json:"ustId"`
+}
+
+// InvoiceItem repräsentiert eine Position in der Rechnung.
+type InvoiceItem struct {
+	Description string `json:"description"`
+	Quantity    string `json:"quantity"`
+	UnitPrice   string `json:"unitPrice"`
+	TotalPrice  string `json:"totalPrice"`
+}
+
+// GenerateInvoicePDF erzeugt eine DIN 5008-konforme PDF-Rechnung und gibt den Dateipfad zurück.
+func (a *App) GenerateInvoicePDF(data InvoiceData) (string, error) {
+	if !a.licensed {
+		return "", fmt.Errorf("Lizenz erforderlich")
+	}
+
+	// Wähle Speicherort
+	savePath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "PDF-Rechnung speichern unter",
+		DefaultFilename: fmt.Sprintf("Rechnung_%s.pdf", strings.ReplaceAll(data.InvoiceNumber, "/", "-")),
+		Filters: []runtime.FileFilter{
+			{DisplayName: "PDF-Dateien (*.pdf)", Pattern: "*.pdf"},
+		},
+	})
+	if err != nil || savePath == "" {
+		return "", fmt.Errorf("kein Speicherort ausgewählt")
+	}
+
+	// DIN-A4, Einheit mm
+	pdf := gofpdf.New("P", "mm", "A4", "")
+	pdf.SetMargins(20, 20, 20)
+	pdf.SetAutoPageBreak(true, 25)
+
+	// DIN 5008 Layout-Konstanten
+	leftMargin := 20.0
+	rightMargin := 190.0
+
+	pdf.AddPage()
+
+	// === Logo / Firmenname (rechts oben) ===
+	logoFound := false
+	candidates := []string{
+		"assets/logo.png",
+		filepath.Join("frontend", "src", "assets", "images", "logo-universal.png"),
+	}
+	for _, p := range candidates {
+		if _, err := os.Stat(p); err == nil {
+			pdf.ImageOptions(p, 150, 15, 40, 0, false, gofpdf.ImageOptions{ImageType: "PNG"}, 0, "")
+			logoFound = true
+			break
+		}
+	}
+	if !logoFound {
+		// Text-Fallback
+		pdf.SetFont("Helvetica", "B", 16)
+		pdf.SetTextColor(101, 163, 13)
+		pdf.SetXY(130, 20)
+		pdf.CellFormat(60, 10, "AurisDocs", "", 0, "R", false, 0, "")
+		pdf.SetTextColor(30, 41, 59)
+	}
+
+	// === Absender (links oben) ===
+	pdf.SetFont("Helvetica", "", 8)
+	pdf.SetXY(leftMargin, 20)
+	pdf.MultiCell(70, 4, data.SenderName+"\n"+data.SenderStreet+"\n"+data.SenderCity+"\nTel: "+data.SenderPhone+"\nE-Mail: "+data.SenderEmail, "", "L", false)
+
+	// === Empfänger (links, unter Absender) ===
+	pdf.SetFont("Helvetica", "B", 10)
+	pdf.SetXY(leftMargin, 55)
+	pdf.MultiCell(85, 5, data.RecipientName+"\n"+data.RecipientAddr, "", "L", false)
+
+	// === Rechnungsdaten (rechts neben Empfänger) ===
+	pdf.SetFont("Helvetica", "B", 18)
+	pdf.SetTextColor(101, 163, 13)
+	pdf.SetXY(120, 55)
+	pdf.Cell(70, 8, "RECHNUNG")
+	pdf.SetTextColor(30, 41, 59)
+
+	pdf.SetFont("Helvetica", "", 9)
+	dataBlock := [][]string{
+		{"Rechnungsnummer:", data.InvoiceNumber},
+		{"Rechnungsdatum:", data.InvoiceDate},
+		{"Fälligkeitsdatum:", data.DueDate},
+		{"Steuernummer:", data.UStID},
+	}
+	y := 68.0
+	for _, row := range dataBlock {
+		pdf.SetFont("Helvetica", "B", 9)
+		pdf.SetXY(120, y)
+		pdf.Cell(35, 5, row[0])
+		pdf.SetFont("Helvetica", "", 9)
+		pdf.SetXY(155, y)
+		pdf.Cell(35, 5, row[1])
+		y += 5.5
+	}
+
+	// === Trennlinie ===
+	pdf.SetDrawColor(226, 232, 240)
+	pdf.Line(leftMargin, 105, rightMargin, 105)
+
+	// === Positionstabelle ===
+	tableTop := 110.0
+	colPos := []float64{leftMargin, 28, 100, 130, 160}
+	colWidths := []float64{8, 72, 30, 30, 30}
+	colAligns := []string{"C", "L", "R", "R", "R"}
+	headers := []string{"Pos.", "Beschreibung", "Menge", "Einzelpreis", "Gesamtpreis"}
+
+	// Tabellenkopf
+	pdf.SetFillColor(241, 245, 249)
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.SetXY(leftMargin, tableTop)
+	for i, h := range headers {
+		pdf.SetX(colPos[i])
+		pdf.CellFormat(colWidths[i], 7, h, "", 0, colAligns[i], true, 0, "")
+	}
+
+	// Tabellenzeilen
+	pdf.SetFont("Helvetica", "", 9)
+	rowY := tableTop + 8
+	for idx, item := range data.Items {
+		pdf.SetX(colPos[0])
+		pdf.CellFormat(colWidths[0], 6, fmt.Sprintf("%d", idx+1), "", 0, "C", false, 0, "")
+		pdf.SetX(colPos[1])
+		pdf.CellFormat(colWidths[1], 6, item.Description, "", 0, "L", false, 0, "")
+		pdf.SetX(colPos[2])
+		pdf.CellFormat(colWidths[2], 6, item.Quantity, "", 0, "R", false, 0, "")
+		pdf.SetX(colPos[3])
+		pdf.CellFormat(colWidths[3], 6, item.UnitPrice+" EUR", "", 0, "R", false, 0, "")
+		pdf.SetX(colPos[4])
+		pdf.CellFormat(colWidths[4], 6, item.TotalPrice+" EUR", "", 0, "R", false, 0, "")
+		rowY += 6.5
+
+		pdf.SetDrawColor(226, 232, 240)
+		pdf.Line(leftMargin, rowY-0.5, rightMargin, rowY-0.5)
+	}
+
+	// === Summenblock (rechtsbündig) ===
+	sumY := rowY + 8
+	summaries := []struct{ label, value string }{
+		{"Nettobetrag:", data.NetTotal + " EUR"},
+		{"MwSt. (" + data.TaxRate + "%):", data.TaxAmount + " EUR"},
+	}
+	pdf.SetFont("Helvetica", "", 9)
+	for _, s := range summaries {
+		pdf.SetXY(140, sumY)
+		pdf.CellFormat(20, 5, s.label, "", 0, "R", false, 0, "")
+		pdf.SetXY(160, sumY)
+		pdf.CellFormat(30, 5, s.value, "", 0, "R", false, 0, "")
+		sumY += 6
+	}
+
+	// Gesamtbetrag (fett)
+	pdf.SetDrawColor(101, 163, 13)
+	pdf.Line(140, sumY, rightMargin, sumY)
+	sumY += 3
+	pdf.SetFont("Helvetica", "B", 12)
+	pdf.SetTextColor(101, 163, 13)
+	pdf.SetXY(140, sumY)
+	pdf.CellFormat(20, 7, "Gesamt:", "", 0, "R", false, 0, "")
+	pdf.SetXY(160, sumY)
+	pdf.CellFormat(30, 7, data.GrossTotal+" EUR", "", 0, "R", false, 0, "")
+	pdf.SetTextColor(30, 41, 59)
+
+	// === Bankverbindung + Rechtliches (unten) ===
+	footerY := 255.0
+	pdf.SetFont("Helvetica", "B", 8)
+	pdf.SetXY(leftMargin, footerY)
+	pdf.Cell(60, 4, "Bankverbindung:")
+	pdf.SetFont("Helvetica", "", 8)
+	pdf.SetXY(leftMargin, footerY+5)
+	pdf.Cell(80, 4, "IBAN: "+data.IBAN)
+	pdf.SetXY(leftMargin, footerY+10)
+	pdf.Cell(80, 4, "BIC:  "+data.BIC)
+
+	pdf.SetFont("Helvetica", "", 7)
+	pdf.SetXY(leftMargin, footerY+18)
+	pdf.SetTextColor(100, 116, 139)
+	pdf.Cell(0, 4, data.SenderName+" | "+data.SenderStreet+" | "+data.SenderCity)
+	pdf.SetXY(leftMargin, footerY+22)
+	pdf.Cell(0, 4, "HRB: "+data.HRB+" | USt-IdNr: "+data.UStID)
+	pdf.SetXY(leftMargin, footerY+26)
+	pdf.Cell(0, 4, "Geschäftsführer: AurisDocs GmbH | Gerichtsstand: Berlin")
+
+	// PDF speichern
+	err = pdf.OutputFileAndClose(savePath)
+	if err != nil {
+		return "", fmt.Errorf("Fehler beim Schreiben der PDF: %w", err)
+	}
+
+	return savePath, nil
 }
 
 // ExportToDATEV erzeugt eine DATEV-konforme CSV-Datei (EXTF-Format,

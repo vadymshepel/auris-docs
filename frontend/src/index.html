@@ -43,6 +43,20 @@
 
             <!-- Tab 0: Rechnungsverarbeitung -->
             <div id="view-import" class="workspace">
+
+                <!-- Dashboard Header: Quick Actions + Compliance -->
+                <div class="dashboard-header">
+                    <div class="quick-actions">
+                        <button id="btn-angebot-erstellen" class="quick-btn quick-btn-primary">Angebot erstellen</button>
+                        <button id="btn-rechnung-erstellen" class="quick-btn">Rechnung erstellen</button>
+                        <button id="btn-ausgabe-erfassen" class="quick-btn">Ausgabe erfassen</button>
+                    </div>
+                    <div class="compliance-badge">
+                        <span>GoBD geprüft</span>
+                        <span>Made in Germany</span>
+                    </div>
+                </div>
+
                 <div class="drop-zone" id="drop-zone">
                     <div class="drop-icon">📄</div>
                     <h3>XML-Import (XRechnung / UBL / ZUGFeRD)</h3>
@@ -68,22 +82,43 @@
                             <div class="kpi-value" id="kpi-tax">0,00 €</div>
                         </div>
                     </div>
-                    <div class="data-toolbar">
-                        <span id="data-count" class="data-count">0 Einträge geladen</span>
-                        <div class="data-toolbar-actions">
+
+                    <!-- Table Action Bar -->
+                    <div class="table-action-bar" id="table-action-bar">
+                        <div class="table-action-left">
+                            <span id="data-count" class="data-count">0 Einträge geladen</span>
+                            <span id="selected-count" class="selected-count hidden">— 0 ausgewählt</span>
+                        </div>
+                        <div class="table-action-right">
+                            <button id="btn-export-selected" class="btn-secondary" disabled>Ausgewählte exportieren</button>
+                            <button id="btn-reset-status" class="btn-secondary" disabled>Status zurücksetzen</button>
                             <button id="reset-btn" class="btn-secondary">Neue Verarbeitung</button>
-                            <button id="export-btn" class="cta-button">Exportieren</button>
+                            <button id="export-btn" class="cta-button">Alle exportieren</button>
                         </div>
                     </div>
+
                     <div class="table-wrapper">
                         <table id="invoice-table" class="invoice-table">
                             <thead>
                                 <tr>
-                                    <th>Dateiname</th>
-                                    <th>Verkäufer</th>
-                                    <th>Brutto (EUR)</th>
-                                    <th>MwSt. (EUR)</th>
-                                    <th>Status</th>
+                                    <th class="col-check"><input type="checkbox" id="check-all" title="Alle auswählen"></th>
+                                    <th class="col-filename">Dateiname</th>
+                                    <th class="col-seller">Verkäufer</th>
+                                    <th class="col-format">Format</th>
+                                    <th class="col-num">Brutto (EUR)</th>
+                                    <th class="col-num">MwSt. (EUR)</th>
+                                    <th class="col-status">Status</th>
+                                </tr>
+                            </thead>
+                            <thead class="filter-row" id="filter-row">
+                                <tr>
+                                    <th class="col-check"></th>
+                                    <th class="col-filename"><input type="text" id="filter-filename" class="filter-input" placeholder="Filtern..."></th>
+                                    <th class="col-seller"><input type="text" id="filter-seller" class="filter-input" placeholder="Filtern..."></th>
+                                    <th class="col-format"></th>
+                                    <th class="col-num"></th>
+                                    <th class="col-num"></th>
+                                    <th class="col-status"></th>
                                 </tr>
                             </thead>
                             <tbody id="invoice-tbody"></tbody>
@@ -149,6 +184,7 @@
                         <input type="text" id="edit-tax" class="form-input">
                     </div>
                     <div class="modal-actions">
+                        <button id="modal-pdf-preview-btn" class="btn-primary">PDF Vorschau</button>
                         <button id="modal-save-btn" class="cta-button">Speichern</button>
                         <button id="modal-cancel-btn" class="btn-secondary">Abbrechen</button>
                     </div>
