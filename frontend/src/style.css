@@ -338,33 +338,54 @@ body {
 
 .hidden { display: none; }
 
-/* --- DATEV Panel --- */
-.datev-panel {
+/* --- DATEV Settings Card --- */
+.settings-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 24px;
+    max-width: 800px;
+    margin: 0 auto;
     width: 100%;
-    max-width: 560px;
-    text-align: center;
-    background: var(--bg-card);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
-    padding: 32px 36px;
-    margin-top: 32px;
 }
-.datev-panel h3 {
-    margin: 0 0 8px 0;
+
+.settings-params {
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-heading {
+    margin: 0 0 4px 0;
     font-size: 1rem;
     font-weight: 600;
+    color: var(--text-primary);
 }
-.datev-panel p {
+
+.settings-desc {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 11px;
     margin: 0 0 20px 0;
 }
-.datev-actions {
+
+.settings-action {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     justify-content: center;
-    gap: 1rem;
+    align-items: center;
+    gap: 12px;
 }
+
+.btn-datev-export {
+    width: 100%;
+    max-width: 300px;
+    padding: 12px 24px;
+    text-align: center;
+    transition: background 0.15s, box-shadow 0.15s;
+}
+
 .datev-status {
     font-size: 12px;
     color: var(--text-muted);
