@@ -88,6 +88,10 @@ The application follows the **Wails app model**: a Go backend core communicating
 | **DATEV Export** | DATEV-compliant EXTF-CSV (semicolon-delimited) using the SKR04 chart of accounts |
 | **License Validation** | SHA-256-based verification at startup |
 | **Warning Highlighting** | Rows with calculation discrepancies highlighted in orange |
+| **Enterprise UI** | Light corporate theme with a High-Density Data Grid |
+| **DATEV Integration** | Direct data export to the DATEV EXTF format |
+| **PDF Generation** | Automated invoice creation compliant with the German DIN 5008 standard |
+| **GiroCode** | EPC-QR code integration in PDFs for instant invoice payments |
 
 ---
 
@@ -358,6 +362,15 @@ go run ./cmd/keygen "AurisDocs GmbH" | Out-File -FilePath license.key -NoNewline
 | **XML Parsing** | `encoding/xml` (standard library) | – |
 | **Cryptography** | `crypto/sha256` (standard library) | – |
 | **Target Platform** | Windows (amd64) | – |
+
+---
+
+## Contact
+
+| Role | Name | Contact |
+| --- | --- | --- |
+| **Developer** | Vadym Shepel | [GitHub](https://github.com/vadymshepel) |
+| **Email** | vadyms0102@gmail.com | |
 
 ---
 
