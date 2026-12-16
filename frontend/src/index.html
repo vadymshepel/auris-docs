@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>AurisDocs</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <!-- Lizenz-DRM-Overlay -->
+    <div id="license-overlay" class="license-overlay">
+        <div class="license-overlay-content">
+            <div class="license-logo">AurisDocs</div>
+            <h2>Lizenz erforderlich</h2>
+            <p>Bitte geben Sie Ihren Lizenzschlüssel ein, um die Anwendung freizuschalten.</p>
+            <div class="license-form">
+                <input type="text" id="license-key-input" class="license-input" placeholder="Lizenzschlüssel eingeben..." autocomplete="off">
+                <button id="license-activate-btn" class="license-btn">Aktivieren</button>
+            </div>
+            <p id="license-error" class="license-error hidden">Ungültiger Lizenzschlüssel. Bitte überprüfen Sie Ihre Eingabe.</p>
+        </div>
+    </div>
+
+    <div class="app-layout">
+        <aside class="sidebar">
+            <div class="brand">
+                AurisDocs
+                <div class="brand-slogan">Zeit ist Gold.</div>
+            </div>
+            <nav class="nav-menu">
+                <div class="nav-item active">Rechnungsverarbeitung</div>
+                <div class="nav-item">DATEV-Integration</div>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="version">v1.0.0 (Build 842)</div>
+            </div>
+        </aside>
+
+        <main class="main-view">
+            <header class="topbar">
+                <h2>Stapelverarbeitung — Rechnungsterminal</h2>
+            </header>
+
+            <!-- Tab 0: Rechnungsverarbeitung -->
+            <div id="view-import" class="workspace">
+
+                <!-- Dashboard Header: Quick Actions + Compliance -->
+                <div class="dashboard-header">
+                    <div class="quick-actions">
+                        <button id="btn-angebot-erstellen" class="quick-btn quick-btn-primary">Angebot erstellen</button>
+                        <button id="btn-rechnung-erstellen" class="quick-btn">Rechnung erstellen</button>
+                        <button id="btn-ausgabe-erfassen" class="quick-btn">Ausgabe erfassen</button>
+                    </div>
+                    <div class="compliance-badge">
+                        <span>GoBD geprüft</span>
+                        <span>Made in Germany</span>
+                    </div>
+                </div>
+
+                <div class="drop-zone" id="drop-zone">
+                    <div class="drop-icon">📄</div>
+                    <h3>XML-Import (XRechnung / UBL / ZUGFeRD)</h3>
+                    <p>Wählen Sie einzelne Dateien oder ein ganzes Verzeichnis zur Verarbeitung aus</p>
+                    <div class="drop-actions">
+                        <button id="btn-select-files" class="btn-primary">Dateien auswählen</button>
+                        <button id="btn-select-folder" class="btn-secondary">Ordner auswählen</button>
+                    </div>
+                </div>
+
+                <div id="data-section" class="data-section hidden">
+                    <div class="kpi-ribbon">
+                        <div class="kpi-card">
+                            <div class="kpi-label">Anzahl Belege</div>
+                            <div class="kpi-value" id="kpi-count">0</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Gesamtsumme (Brutto)</div>
+                            <div class="kpi-value" id="kpi-total">0,00 €</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">MwSt. Summe</div>
+                            <div class="kpi-value" id="kpi-tax">0,00 €</div>
+                        </div>
+                    </div>
+
+                    <!-- Table Action Bar -->
+                    <div class="table-action-bar" id="table-action-bar">
+                        <div class="table-action-left">
+                            <span id="data-count" class="data-count">0 Einträge geladen</span>
+                            <span id="selected-count" class="selected-count hidden">— 0 ausgewählt</span>
+                        </div>
+                        <div class="table-action-right">
+                            <button id="btn-export-selected" class="btn-secondary" disabled>Ausgewählte exportieren</button>
+                            <button id="btn-reset-status" class="btn-secondary" disabled>Status zurücksetzen</button>
+                            <button id="reset-btn" class="btn-secondary">Neue Verarbeitung</button>
+                            <button id="export-btn" class="cta-button">Alle exportieren</button>
+                        </div>
+                    </div>
+
+                    <div class="table-wrapper">
+                        <table id="invoice-table" class="invoice-table">
+                            <thead>
+                                <tr>
+                                    <th class="col-check"><input type="checkbox" id="check-all" title="Alle auswählen"></th>
+                                    <th class="col-filename">Dateiname</th>
+                                    <th class="col-seller">Verkäufer</th>
+                                    <th class="col-format">Format</th>
+                                    <th class="col-num">Brutto (EUR)</th>
+                                    <th class="col-num">MwSt. (EUR)</th>
+                                    <th class="col-status">Status</th>
+                                </tr>
+                            </thead>
+                            <thead class="filter-row" id="filter-row">
+                                <tr>
+                                    <th class="col-check"></th>
+                                    <th class="col-filename"><input type="text" id="filter-filename" class="filter-input" placeholder="Filtern..."></th>
+                                    <th class="col-seller"><input type="text" id="filter-seller" class="filter-input" placeholder="Filtern..."></th>
+                                    <th class="col-format"></th>
+                                    <th class="col-num"></th>
+                                    <th class="col-num"></th>
+                                    <th class="col-status"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="invoice-tbody"></tbody>
+                        </table>
+                    </div>
+                    <div id="table-empty" class="table-empty hidden">Keine gültigen Rechnungen gefunden.</div>
+                </div>
+            </div>
+
+            <!-- Tab 1: DATEV-Integration -->
+            <div id="view-datev" class="workspace hidden">
+                <div class="settings-card">
+                    <div class="settings-params">
+                        <h3 class="settings-heading">DATEV Export-Parameter</h3>
+                        <p class="settings-desc">Daten werden im ASCII-EXTF-Format (Semikolon-getrennt) exportiert.</p>
+                        <div class="form-group">
+                            <label for="datev-beraternummer">Beraternummer</label>
+                            <input type="text" id="datev-beraternummer" class="form-input" placeholder="z. B. 12345">
+                        </div>
+                        <div class="form-group">
+                            <label for="datev-mandantennummer">Mandantennummer</label>
+                            <input type="text" id="datev-mandantennummer" class="form-input" placeholder="z. B. 67890">
+                        </div>
+                    </div>
+                    <div class="settings-action">
+                        <button id="datev-export-btn" class="btn-primary btn-datev-export">DATEV EXTF-CSV generieren</button>
+                        <span id="datev-status" class="datev-status hidden"></span>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Rechnungseditor-Modal -->
+    <div id="editor-modal" class="modal-overlay hidden">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3>Rechnung bearbeiten</h3>
+                <button id="modal-close-btn" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-raw">
+                    <span class="modal-label">Rohdaten (XML-Quelle)</span>
+                    <pre class="modal-raw-box"><code id="raw-xml-display"></code></pre>
+                </div>
+                <div class="modal-form">
+                    <span class="modal-label">Stammdaten bearbeiten</span>
+                    <div class="form-group">
+                        <label for="edit-filename">Dateiname</label>
+                        <input type="text" id="edit-filename" class="form-input" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-seller">Verkäufer</label>
+                        <input type="text" id="edit-seller" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-total">Bruttobetrag (EUR)</label>
+                        <input type="text" id="edit-total" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="edit-tax">MwSt. (EUR)</label>
+                        <input type="text" id="edit-tax" class="form-input">
+                    </div>
+                    <div class="modal-actions">
+                        <button id="modal-pdf-preview-btn" class="btn-primary">PDF-Export</button>
+                        <button id="modal-save-btn" class="cta-button">Speichern</button>
+                        <button id="modal-cancel-btn" class="btn-secondary">Abbrechen</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="./main.js"></script>
+</body>
+</html>

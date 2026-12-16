@@ -1,0 +1,9 @@
+{
+  "name": "AurisDocs",
+  "outputfilename": "AurisDocs.exe",
+  "frontend:dir": "frontend",
+  "author": {
+    "name": "Vadym Shepel",
+    "email": "vadyms0102@gmail.com"
+  }
+}
